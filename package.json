@@ -1,0 +1,46 @@
+{
+  "name": "studio-on",
+  "version": "2.8.10",
+  "description": "Studio ON - Broadcast Automation System",
+  "main": "main.js",
+  "author": "Luis",
+  "license": "UNLICENSED",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win portable --x64",
+    "dist:installer": "electron-builder --win nsis --x64"
+  },
+  "devDependencies": {
+    "electron": "^33.2.1",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "br.studioon.app",
+    "productName": "Studio ON",
+    "files": [
+      "main.js",
+      "src/**/*",
+      "package.json"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.png"
+    },
+    "portable": {
+      "artifactName": "Studio-ON-${version}-portable.exe"
+    },
+    "nsis": {
+      "artifactName": "Studio-ON-${version}-setup.exe",
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true
+    }
+  }
+}

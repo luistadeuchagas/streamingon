@@ -1,0 +1,1742 @@
+    <header class="w-full bg-gradient-to-b from-[#2b2b2b] via-[#121212] to-[#050505] border-b border-[#3a3a3a] px-1 pt-1 pb-0.5 shrink-0">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-1 items-stretch">
+
+        <div class="lg:col-span-7 flex flex-col justify-between">
+          <div class="flex items-stretch gap-1">
+            <button id="btnProxima" onclick="playNextTrack(false)" title="Tocar Próxima Música Imediatamente"
+              class="btn-proxima w-[58px] sm:w-[64px] rounded-[3px] flex flex-col items-center justify-center py-1 px-1 shrink-0 cursor-pointer">
+              <svg class="w-6 h-6 text-white drop-shadow" viewBox="0 0 24 24" fill="currentColor">
+                <path d="M13 5l-7 7 7 7v-4.5h6v-5h-6V5z"/>
+              </svg>
+              <span class="text-[11px] font-bold tracking-tight text-white drop-shadow leading-none mt-0.5">Próxima</span>
+            </button>
+
+            <button id="btnFadeToNext" onclick="playNextTrack(true)" title="Crossfade suave para a próxima faixa"
+              class="btn-silver w-[46px] sm:w-[50px] rounded-[3px] flex flex-col items-center justify-center py-0.5 px-1 shrink-0 cursor-pointer leading-tight">
+              <span class="text-[10px] font-extrabold text-[#111] leading-[1.05] text-center">Fade To<br/>Next</span>
+            </button>
+
+            <div class="w-[14px] bg-[#0a0a0a] border border-[#444] p-[1px] flex flex-col-reverse gap-[1px] shrink-0" id="headerVuMeter"></div>
+
+            <div class="flex-1 min-w-0 pl-1.5 flex flex-col justify-center bg-gradient-to-r from-[#171717] via-[#0d0d0d] to-transparent rounded-[2px]">
+              <div id="nowPlayingArtist" class="text-[14px] sm:text-[16px] text-[#e8e8e8] font-normal truncate leading-tight">
+                Studio ON - Pronto
+              </div>
+              <div id="nowPlayingTitle" class="text-[20px] sm:text-[24px] font-bold text-white truncate leading-[1.08] tracking-tight">
+                Selecione ou importe músicas
+              </div>
+              <div id="nowPlayingMeta" class="text-[11px] sm:text-[12px] text-[#cccccc] truncate leading-tight mt-0.5">
+                Automático &nbsp;|&nbsp; 2026 &nbsp;|
+              </div>
+            </div>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-x-5 gap-y-1 pl-1 pr-2 py-0.5 mt-0.5 bg-[#090909]">
+            <div class="flex items-center gap-1.5">
+              <span class="w-3.5 h-3.5 rounded-full bg-gradient-to-br from-[#ff6a00] to-[#b30000] border border-[#ffaa44] inline-block shadow"></span>
+              <div class="leading-none">
+                <div class="text-[10px] text-[#cccccc]">Duração do Playlist:</div>
+                <div id="playlistTotalDuration" class="text-[17px] font-bold text-white leading-none mt-0.5">00:00"</div>
+              </div>
+            </div>
+
+            <div class="flex items-center gap-1.5">
+              <span class="w-3.5 h-3.5 rounded-full bg-gradient-to-br from-[#8cff1a] to-[#1f7a00] border border-[#b3ff66] inline-block shadow"></span>
+              <div class="leading-none">
+                <div class="text-[10px] text-[#cccccc]">Duração:</div>
+                <div id="trackTotalDuration" class="text-[17px] font-bold text-white leading-none mt-0.5">00:00"</div>
+              </div>
+            </div>
+
+            <div class="flex items-center gap-1.5">
+              <span class="w-3.5 h-3.5 rounded-full bg-gradient-to-br from-[#ff3b30] via-[#ffcc00] to-[#28cd41] border border-[#ddd] inline-block shadow"></span>
+              <div class="leading-none">
+                <div class="text-[10px] text-[#cccccc]">Posição:</div>
+                <div id="trackCurrentPosition" class="text-[17px] font-bold text-white leading-none mt-0.5">00:00"</div>
+              </div>
+            </div>
+
+            <div id="audioStatusBadge" onclick="toggleAudioPlayback()" class="ml-auto cursor-pointer text-[10px] px-2 py-0.5 rounded bg-[#182918] border border-[#2f5e2f] text-[#7dff7d] font-semibold">
+              ● ÁUDIO ATIVO
+            </div>
+          </div>
+        </div>
+
+        <div class="lg:col-span-5 flex items-stretch justify-between lg:justify-end gap-1.5">
+          <div class="flex flex-col justify-between items-end flex-1 min-w-0 pr-1">
+            <div class="flex items-center gap-1.5">
+              <svg class="w-7 h-9 shrink-0" viewBox="0 0 32 40" fill="none">
+                <rect x="4" y="2" width="24" height="3" rx="1" fill="#c89d54" stroke="#5c4018"/>
+                <rect x="4" y="35" width="24" height="3" rx="1" fill="#c89d54" stroke="#5c4018"/>
+                <path d="M7 5H25L18 19V21L25 35H7L14 21V19L7 5Z" fill="#23303d" stroke="#89b4d4" stroke-width="1.3"/>
+                <path d="M10 9H22L16 18L10 9Z" fill="#e8c568"/>
+                <path d="M16 23L22 34H10L16 23Z" fill="#e8c568"/>
+                <line x1="16" y1="18" x2="16" y2="28" stroke="#e8c568" stroke-width="1.2"/>
+              </svg>
+              <div class="flex flex-col items-end">
+                <span class="text-[11px] font-bold text-[#e6e6e6] leading-none mb-0.5">Tempo Restante</span>
+                <div class="flex items-baseline leading-none">
+                  <span id="remainingMain" class="led-countdown text-[40px] sm:text-[46px] font-bold leading-[0.88]">00:00</span>
+                  <span id="remainingTenths" class="led-countdown text-[22px] sm:text-[26px] font-bold ml-1 leading-none">:0</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="flex items-center gap-1.5 mt-0.5">
+              <svg class="w-5 h-5 shrink-0" viewBox="0 0 24 24" fill="none">
+                <circle cx="12" cy="12" r="10" fill="#d9e2ec" stroke="#486581" stroke-width="2"/>
+                <circle cx="12" cy="12" r="1.5" fill="#102a43"/>
+                <line x1="12" y1="12" x2="12" y2="6" stroke="#102a43" stroke-width="2" stroke-linecap="round"/>
+                <line x1="12" y1="12" x2="16.5" y2="12" stroke="#d64545" stroke-width="1.8" stroke-linecap="round"/>
+              </svg>
+              <span id="masterClockTime" class="led-clock text-[22px] sm:text-[25px] font-bold leading-none tracking-tight">00:00:00</span>
+              <div class="flex flex-col text-[10px] sm:text-[11px] text-[#e0e0e0] leading-[1.05] pl-0.5">
+                <span id="masterClockWeekday">segunda-feira</span>
+                <span id="masterClockDate" class="font-bold text-white">01/jan/26</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 gap-1 w-[124px] sm:w-[136px] shrink-0">
+            <button onclick="restartCurrentTrack()" title="Reiniciar faixa atual do início"
+              class="btn-silver rounded-[3px] flex flex-col items-center justify-center py-0.5 px-1 cursor-pointer">
+              <svg class="w-5 h-5 text-white drop-shadow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6">
+                <path d="M3 12a9 9 0 1 0 3-6.7L3 8" stroke-linecap="round" stroke-linejoin="round"/>
+                <path d="M3 3v5h5" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+              <span class="text-[10px] font-bold text-[#111] leading-none mt-0.5">Reiniciar</span>
+            </button>
+
+            <button id="btnStopAfter" onclick="toggleStopAfterCurrent()" title="Parar após a música atual terminar"
+              class="btn-silver rounded-[3px] flex flex-col items-center justify-center py-0.5 px-1 cursor-pointer">
+              <svg class="w-5 h-5 text-white drop-shadow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6">
+                <path d="M7 6l6 6-6 6" stroke-linecap="round" stroke-linejoin="round"/>
+                <line x1="17" y1="6" x2="17" y2="18" stroke-linecap="round"/>
+              </svg>
+              <span class="text-[10px] font-bold text-[#111] leading-none mt-0.5">Parar Próx.</span>
+            </button>
+
+            <button id="btnLoopMode" onclick="toggleLoopMode()" title="Repetir faixa ou playlist em loop"
+              class="btn-silver rounded-[3px] flex flex-col items-center justify-center py-0.5 px-1 cursor-pointer">
+              <svg class="w-5 h-5 text-white drop-shadow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+                <path d="M17 2l4 4-4 4" stroke-linecap="round" stroke-linejoin="round"/>
+                <path d="M3 11V9a4 4 0 0 1 4-4h14" stroke-linecap="round" stroke-linejoin="round"/>
+                <path d="M7 22l-4-4 4-4" stroke-linecap="round" stroke-linejoin="round"/>
+                <path d="M21 13v2a4 4 0 0 1-4 4H3" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+              <span class="text-[10px] font-bold text-[#111] leading-none mt-0.5">Modo Loop</span>
+            </button>
+
+            <button id="btnPause" onclick="toggleAudioPlayback()" title="Pausar / Retomar reprodução"
+              class="btn-silver rounded-[3px] flex flex-col items-center justify-center py-0.5 px-1 cursor-pointer">
+              <svg id="pauseIconSvg" class="w-5 h-5 text-white drop-shadow" viewBox="0 0 24 24" fill="currentColor">
+                <rect x="6" y="5" width="4" height="14" rx="1"/>
+                <rect x="14" y="5" width="4" height="14" rx="1"/>
+              </svg>
+              <span id="pauseBtnLabel" class="text-[10px] font-bold text-[#111] leading-none mt-0.5">Pausar</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div class="w-full mt-1 flex items-center gap-1">
+        <div id="progressBarContainer" onclick="seekTrackFromClick(event)" title="Clique para avançar ou retroceder na faixa"
+          class="relative flex-1 h-[15px] bg-[#141414] border border-[#555] cursor-pointer overflow-hidden flex items-center">
+          <div id="progressBarFill" class="h-full bg-gradient-to-b from-[#ffffff] via-[#e2e2e2] to-[#bdbdbd] transition-all duration-100" style="width: 0%;"></div>
+          <div id="progressTicksOverlay" class="absolute inset-0 pointer-events-none flex justify-between px-[2px]"></div>
+        </div>
+        <div class="hidden sm:flex items-end gap-[1px] h-[15px] px-1 bg-[#111] border border-[#444]">
+          <span class="w-[2px] h-[4px] bg-[#888]"></span>
+          <span class="w-[2px] h-[9px] bg-[#aaa]"></span>
+          <span class="w-[2px] h-[6px] bg-[#888]"></span>
+          <span class="w-[2px] h-[12px] bg-[#ccc]"></span>
+          <span class="w-[2px] h-[7px] bg-[#888]"></span>
+          <span class="w-[2px] h-[10px] bg-[#aaa]"></span>
+        </div>
+      </div>
+    </header>
+
+    <!-- ==================== MAIN WORKSPACE AREA ==================== -->
+    <main class="flex-1 grid grid-cols-1 lg:grid-cols-12 gap-0 overflow-y-auto lg:overflow-hidden bg-[#0a0a0a]">
+
+      <!-- ==================== LEFT COLUMN: QUEUE + SIDE BUTTONS ==================== -->
+      <section class="lg:col-span-4 flex flex-col border-r border-[#2c2c2c] bg-[#111310] min-h-[430px] lg:min-h-0">
+        <div class="flex-1 flex min-h-0 overflow-hidden">
+          <div id="playlistSlotsContainer" class="flex-1 flex flex-col justify-between p-[2px] gap-[2px] overflow-y-auto"></div>
+
+          <div class="w-[74px] sm:w-[78px] flex flex-col gap-[2px] p-[2px] bg-[#0c0d0b] shrink-0">
+            <button onclick="swapSelectedWithNext()" title="Trocar música selecionada de posição"
+              class="btn-jazler-olive flex-1 rounded-[3px] flex flex-col items-center justify-center px-1 py-1 cursor-pointer">
+              <svg class="w-5 h-5 text-white mb-0.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                <path d="M7 10h13l-4-4M17 14H4l4 4" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+              <span class="text-[11px] font-bold leading-tight text-center">Trocar</span>
+            </button>
+
+            <button id="btnPreEscuta" onclick="toggleCuePreview()" title="Pré-escuta da música selecionada (CUE)"
+              class="btn-jazler-green flex-1 rounded-[3px] flex flex-col items-center justify-center px-1 py-1 cursor-pointer">
+              <svg class="w-5 h-5 text-white mb-0.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M9 18V5l12-2v13" stroke-linecap="round" stroke-linejoin="round"/>
+                <circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>
+              </svg>
+              <span class="text-[11px] font-bold leading-tight text-center">Pré Escuta</span>
+            </button>
+
+            <button onclick="showTrackInfoModal()" title="Detalhes e metadados da música selecionada"
+              class="btn-jazler-green flex-1 rounded-[3px] flex flex-col items-center justify-center px-1 py-1 cursor-pointer">
+              <span class="text-[19px] font-black leading-none mb-0.5">!</span>
+              <span class="text-[11px] font-bold leading-tight text-center">Informação</span>
+            </button>
+
+            <button onclick="openEventScheduler('comercial')" title="Agendar comerciais (data/hora, dias, repetição, prioridade) e salvar em .EVT"
+              class="btn-jazler-green flex-1 rounded-[3px] flex flex-col items-center justify-center px-1 py-1 cursor-pointer">
+              <svg class="w-5 h-5 text-white mb-0.5" viewBox="0 0 24 24" fill="currentColor">
+                <path d="M12 2l2.2 6.5L21 7l-4.5 5.2L21 17l-6.8-1.5L12 22l-2.2-6.5L3 17l4.5-4.8L3 7l6.8 1.5L12 2z"/>
+              </svg>
+              <span class="text-[11px] font-bold leading-tight text-center">Comerciais</span>
+            </button>
+
+            <button onclick="openMusicFolderModal()" title="Importar pasta de músicas, sortear aleatórias ou carregar presets"
+              class="btn-jazler-green flex-1 rounded-[3px] flex flex-col items-center justify-center px-1 py-1 cursor-pointer">
+              <svg class="w-5 h-5 text-white mb-0.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <rect x="5" y="4" width="14" height="17" rx="2"/>
+                <line x1="9" y1="9" x2="15" y2="9"/><line x1="9" y1="13" x2="15" y2="13"/><line x1="9" y1="17" x2="13" y2="17"/>
+              </svg>
+              <span class="text-[11px] font-bold leading-tight text-center">Playlists</span>
+            </button>
+
+            <button onclick="openEventScheduler('vinheta')" title="Agendar vinhetas (data/hora, dias, repetição, prioridade) e salvar em .EVT"
+              class="btn-jazler-green flex-1 rounded-[3px] flex flex-col items-center justify-center px-1 py-1 cursor-pointer">
+              <svg class="w-5 h-5 text-white mb-0.5" viewBox="0 0 24 24" fill="currentColor">
+                <path d="M13 2L4 14h7l-1 8 9-12h-7l1-8z"/>
+              </svg>
+              <span class="text-[11px] font-bold leading-tight text-center">Vinheta</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-6 gap-[2px] p-[2px] bg-[#0a0a0a] border-t border-[#2d2d2d] h-[54px] shrink-0">
+          <button onclick="selectPrevSlot()" class="btn-jazler-green rounded-[3px] flex flex-col items-center justify-center px-0.5 cursor-pointer">
+            <span class="text-[13px] leading-none mb-0.5">▲</span>
+            <span class="text-[9.5px] font-bold leading-[1.05] text-center">Visualizar<br/>acima</span>
+          </button>
+
+          <button onclick="selectNextSlot()" class="btn-jazler-green rounded-[3px] flex flex-col items-center justify-center px-0.5 cursor-pointer">
+            <span class="text-[13px] leading-none mb-0.5">▼</span>
+            <span class="text-[9.5px] font-bold leading-[1.05] text-center">Visualizar<br/>Abaixo</span>
+          </button>
+
+          <button onclick="selectTopSlot()" class="btn-jazler-green rounded-[3px] flex flex-col items-center justify-center px-0.5 cursor-pointer">
+            <span class="text-[12px] leading-none mb-0.5">⤒</span>
+            <span class="text-[9.5px] font-bold leading-[1.05] text-center">Ver Topo</span>
+          </button>
+
+          <button onclick="selectBottomSlot()" class="btn-jazler-green rounded-[3px] flex flex-col items-center justify-center px-0.5 cursor-pointer">
+            <span class="text-[12px] leading-none mb-0.5">⤓</span>
+            <span class="text-[9.5px] font-bold leading-[1.05] text-center">Ver Roda<br/>Pé</span>
+          </button>
+
+          <div class="flex flex-col gap-[2px]">
+            <button onclick="moveSelectedSlot(-1)" class="btn-jazler-green flex-1 rounded-[2px] flex items-center justify-center gap-0.5 px-0.5 cursor-pointer">
+              <span class="text-[9px]">▲</span>
+              <span class="text-[8.5px] font-bold leading-none truncate">Mover p/Cima</span>
+            </button>
+            <button onclick="moveSelectedSlot(1)" class="btn-jazler-green flex-1 rounded-[2px] flex items-center justify-center gap-0.5 px-0.5 cursor-pointer">
+              <span class="text-[9px]">▼</span>
+              <span class="text-[8.5px] font-bold leading-none truncate">Mover p/Baixo</span>
+            </button>
+          </div>
+
+          <div class="flex flex-col gap-[2px]">
+            <button onclick="openClearPlaylistConfirm()" title="Apagar todas as músicas que estão na fila para tocar"
+              class="btn-stop-red flex-1 rounded-[2px] flex items-center justify-center gap-0.5 px-0.5 cursor-pointer">
+              <span class="text-[9px]">✕</span>
+              <span class="text-[8.5px] font-bold leading-none truncate">Limpar Lista</span>
+            </button>
+            <button onclick="openLibraryModal()" title="Biblioteca de arquivos"
+              class="btn-jazler-green flex-1 rounded-[2px] flex items-center justify-center gap-0.5 px-0.5 cursor-pointer">
+              <span class="text-[9px]">📚</span>
+              <span class="text-[8.5px] font-bold leading-none truncate">Biblioteca</span>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== CENTER COLUMN: PC FOLDER BROWSER, STREAMING & EVENTS ==================== -->
+      <section class="lg:col-span-4 flex flex-col bg-[#080808] border-r border-[#2b2b2b] min-h-[430px] lg:min-h-0">
+        <div class="bg-gradient-to-b from-[#141414] to-[#050505] px-2 pt-1 pb-1.5 flex items-start justify-between border-b border-[#333] shrink-0">
+          <div class="leading-tight">
+            <div class="text-[16px] sm:text-[18px] font-bold text-white tracking-tight">Studio ON RS2.8.10</div>
+            <div class="text-[13px] font-bold text-[#ffdd00] leading-none">Navegador do PC &amp; Streaming</div>
+            <div class="text-[10px] text-[#8c8c8c] leading-tight mt-0.5">Gerenciador de Pastas do Computador</div>
+          </div>
+
+          <div class="flex items-center select-none pr-1 pt-0.5">
+            <svg class="w-[144px] h-[48px]" viewBox="0 0 185 58">
+              <defs>
+                <linearGradient id="studioOnTextGrad" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stop-color="#ffffff"/>
+                  <stop offset="55%" stop-color="#e2e8f0"/>
+                  <stop offset="100%" stop-color="#94a3b8"/>
+                </linearGradient>
+                <linearGradient id="onBadgeGrad" x1="0" y1="0" x2="1" y2="1">
+                  <stop offset="0%" stop-color="#80d4ff"/>
+                  <stop offset="50%" stop-color="#2b8cbe"/>
+                  <stop offset="100%" stop-color="#084594"/>
+                </linearGradient>
+              </defs>
+              <text x="2" y="34" font-family="Arial Black, Impact, sans-serif" font-style="italic" font-weight="900" font-size="25" fill="url(#studioOnTextGrad)" stroke="#000" stroke-width="1">Studio</text>
+              <g transform="translate(106, 5)">
+                <polygon points="24,1 30,15 46,16 34,26 38,41 24,33 10,41 14,26 2,16 18,15" fill="url(#onBadgeGrad)" stroke="#d9f2ff" stroke-width="1.3"/>
+                <text x="24" y="37" text-anchor="middle" font-family="Arial Black, sans-serif" font-weight="900" font-size="18" fill="#ffffff" stroke="#04264d" stroke-width="1.2">ON</text>
+              </g>
+            </svg>
+          </div>
+        </div>
+
+        <!-- PC Folder / Files Access Browser Window -->
+        <div class="px-1.5 pt-1.5 bg-[#080808] shrink-0">
+          <div class="flex items-center justify-between bg-[#1f241d] px-2 py-1 border border-[#484d42] rounded-t text-[11px]">
+            <span class="font-bold text-[#6dcff6]">📁 Acesso a Pastas e Músicas do PC:</span>
+            <div class="flex gap-1">
+              <button onclick="pickPcFolder()" title="Conecta uma pasta do PC (leitura direta, sem importar)" class="btn-proxima px-2 py-0.5 rounded text-[10px] font-bold cursor-pointer">Selecionar Pasta</button>
+              <button onclick="document.getElementById('pcFilesInput').click()" class="btn-jazler-green px-2 py-0.5 rounded text-[10px] font-bold cursor-pointer">+ Arquivos</button>
+            </div>
+          </div>
+          <div id="pcBreadcrumb" class="bg-[#1a1d17] border-x border-[#484d42] px-2 py-0.5 text-[10px] text-[#9fb8ff] truncate">💻 Biblioteca</div>
+          <div id="pcBrowserList" class="jazler-scroll h-[150px] bg-[#33372e] border-x border-b border-[#484d42] overflow-y-auto p-1 font-mono text-[11px]">
+            <div class="text-[#bbb] p-2 text-center">📂 Arraste pastas ou músicas do seu computador e solte aqui — sem importar.</div>
+          </div>
+        </div>
+
+        <!-- Brushed Silver Metallic Lower Section: Streaming & Events -->
+        <div class="center-metal-panel flex-1 flex flex-col justify-between px-1.5 py-1 text-[#111] overflow-y-auto">
+          <div>
+            <div class="text-[11px] font-bold text-[#141414] uppercase tracking-tight">PRÓXIMOS EVENTOS:</div>
+            <div id="upcomingEventsContainer" class="h-[110px] bg-[#33372e] border border-[#484d42] rounded-[2px] p-1 overflow-y-auto flex flex-col gap-[2px]">
+              <div class="text-[#bbb] text-[11px] p-1">Nenhum evento programado.</div>
+            </div>
+          </div>
+
+          <!-- LIVE STREAMING CONFIGURATION PANEL (SHOUTCAST / ICECAST) -->
+          <div id="streamPanel" class="mt-1 bg-black border border-[#2b2b2b] rounded-[3px] p-1.5">
+            <div class="flex items-center justify-between">
+              <span class="text-[11px] font-bold text-[#e8e8e8] uppercase tracking-tight">📡 Streaming ao Vivo (Shoutcast / Icecast):</span>
+              <span id="streamingStatusBadge" class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-red-900 text-white">DESCONECTADO</span>
+            </div>
+            <div class="grid grid-cols-12 gap-1 mt-1">
+              <input id="streamServer" type="text" placeholder="Servidor IP / URL" value="s1.streaming.com" class="col-span-7 h-[20px] bg-[#141414] border border-[#3a3a3a] px-1 text-[10px] text-[#e8e8e8]" />
+              <input id="streamPort" type="text" placeholder="Porta" value="8000" class="col-span-2 h-[20px] bg-[#141414] border border-[#3a3a3a] px-1 text-[10px] text-[#e8e8e8] text-center" />
+              <input id="streamMount" type="text" placeholder="Mount" value="/live" class="col-span-3 h-[20px] bg-[#141414] border border-[#3a3a3a] px-1 text-[10px] text-[#e8e8e8]" />
+            </div>
+            <div class="flex items-center gap-1 mt-1">
+              <input id="streamPassword" type="password" placeholder="Senha do Servidor" value="123456" class="flex-1 h-[20px] bg-[#141414] border border-[#3a3a3a] px-1 text-[10px] text-[#e8e8e8]" />
+              <select id="streamEncoder" class="h-[20px] bg-[#141414] border border-[#3a3a3a] text-[10px] text-[#e8e8e8] px-1">
+                <option value="mp3">MP3 128kbps</option>
+                <option value="aac">AAC+ 64kbps</option>
+              </select>
+              <button id="btnToggleStreaming" onclick="toggleLiveStreaming()" class="btn-silver px-3 h-[20px] rounded-[2px] text-[10.5px] font-bold cursor-pointer">
+                Conectar
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== RIGHT COLUMN: PILOTO AUTOMÁTICO, CARTWALL & CONTROLS ==================== -->
+      <section class="lg:col-span-4 flex flex-col bg-[#080808] min-h-[430px] lg:min-h-0">
+
+        <div class="grid grid-cols-12 gap-[2px] p-[2px] bg-[#0a0a0a] border-b border-[#2b2b2b] h-[34px] shrink-0">
+          <button onclick="showToast('Operador: Studio ON Admin')" class="btn-silver col-span-4 rounded-[2px] text-[10.5px] font-semibold truncate px-1 cursor-pointer">
+            Fazer Logoff
+          </button>
+          <button onclick="openMusicFolderModal()" class="btn-jazler-green col-span-2 rounded-[2px] text-[10px] font-bold truncate px-0.5 cursor-pointer">
+            Playlists
+          </button>
+          <button onclick="openEventScheduler('vinheta')" class="btn-jazler-olive col-span-3 rounded-[2px] text-[9.5px] font-bold leading-[1.02] px-0.5 cursor-pointer">
+            Vinheta
+          </button>
+          <button onclick="document.getElementById('directFileInput').click()" class="btn-jazler-green col-span-2 rounded-[2px] text-[9.5px] font-bold leading-[1.02] px-0.5 cursor-pointer">
+            Arquivo<br/>Direto
+          </button>
+          <button onclick="stopAllCartPads()" title="Parar todas as vinhetas da cartucheira" class="btn-silver col-span-1 rounded-[2px] text-[12px] font-bold cursor-pointer">
+            -
+          </button>
+        </div>
+
+        <div class="flex-1 grid grid-cols-12 gap-[2px] p-[2px] min-h-0">
+
+          <div class="col-span-4 flex flex-col gap-[2px]">
+            <button id="btnPilotoAuto" onclick="openAutoPilotFolderModal()"
+              class="btn-piloto-active h-[44px] rounded-[3px] flex flex-col items-center justify-center cursor-pointer px-1">
+              <span class="text-[12px] leading-none mb-0.5">▶</span>
+              <span class="text-[11px] font-extrabold leading-[1.05] text-center">Piloto<br/>Automático</span>
+            </button>
+
+            <!-- VU ESTÉREO MASTER — logo abaixo do Piloto Automático, largura total desta coluna.
+                 Barras L/R com os mesmos IDs (masterVuLeft/masterVuRight) alimentados pela medição real de áudio (updateVu/engineTick). -->
+            <div id="stereoVuPanel" class="bg-[#090909] border border-[#444] rounded-[3px] px-1.5 py-1 shrink-0" title="VU Estéreo Master — canais L e R">
+              <div class="flex items-center justify-between leading-none">
+                <span class="text-[9px] font-extrabold tracking-wide text-[#e8e8e8]">VU ESTÉREO</span>
+                <span class="text-[7.5px] font-mono text-[#999]">-50&nbsp;&nbsp;-15&nbsp;&nbsp;-6&nbsp;&nbsp;0</span>
+                <button onclick="showToast('Medidor Master Estéreo Calibrado (0 dBFS)')" title="Calibração do medidor master" class="btn-silver w-[16px] h-[14px] rounded-[2px] text-[9px] font-bold flex items-center justify-center cursor-pointer leading-none">&lt;</button>
+              </div>
+              <div class="flex items-center gap-1 mt-1">
+                <span class="text-[8px] font-bold text-[#7dff7d] w-2.5 leading-none">L</span>
+                <div class="flex-1 h-[9px] bg-[#1e1e1e] border border-[#333] overflow-hidden">
+                  <div id="masterVuLeft" class="h-full bg-gradient-to-r from-[#19ff19] via-[#ffe600] to-[#ff2a2a] transition-all duration-75" style="width: 0%;"></div>
+                </div>
+              </div>
+              <div class="flex items-center gap-1 mt-[3px]">
+                <span class="text-[8px] font-bold text-[#7dff7d] w-2.5 leading-none">R</span>
+                <div class="flex-1 h-[9px] bg-[#1e1e1e] border border-[#333] overflow-hidden">
+                  <div id="masterVuRight" class="h-full bg-gradient-to-r from-[#19ff19] via-[#ffe600] to-[#ff2a2a] transition-all duration-75" style="width: 0%;"></div>
+                </div>
+              </div>
+            </div>
+
+            <button id="btnModoAoVivo" onclick="setAutoPilot(false)"
+              class="btn-aovivo-inactive h-[40px] rounded-[3px] flex flex-col items-center justify-center cursor-pointer px-1">
+              <svg class="w-4 h-4 mb-0.5" viewBox="0 0 24 24" fill="currentColor">
+                <path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2z"/>
+              </svg>
+              <span class="text-[11px] font-bold leading-[1.05] text-center">Modo Ao Vivo</span>
+            </button>
+
+            <!-- ENLARGED MICROPHONE BUTTON WITH SOLID GREEN / RED STATES -->
+            <div class="relative">
+            <button id="btnLiveMic" onclick="toggleLiveMicrophone()" title="Ativar/Desativar Microfone ao Vivo com Auto-Fade"
+              class="mic-btn-off h-[64px] rounded-[3px] flex flex-col items-center justify-center cursor-pointer px-1 relative overflow-hidden">
+              <div class="flex items-center gap-1">
+                <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="currentColor">
+                  <path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2z"/>
+                </svg>
+                <span id="micBtnTitle" class="text-[11px] font-extrabold leading-none">MIC OFF</span>
+              </div>
+              <span id="micBtnSub" class="text-[9px] font-semibold leading-tight mt-0.5">Auto-Fade Música</span>
+              <div class="w-full h-[3px] bg-black/40 mt-1 rounded-full overflow-hidden">
+                <div id="micLevelBar" class="h-full bg-[#00ff2a] transition-all duration-75" style="width: 0%;"></div>
+              </div>
+            </button>
+            <button onclick="openMicConfig()" title="Configurar entrada do microfone" class="absolute top-0.5 right-0.5 z-10 w-[22px] h-[22px] rounded-[3px] bg-black/55 hover:bg-black/80 text-white text-[12px] leading-none cursor-pointer flex items-center justify-center">⚙</button>
+            </div>
+
+            <div class="flex flex-col gap-[2px]">
+              <button onclick="insertTimeAnnouncement()" title="Inserir a Hora Certa na playlist (toca logo após a música atual)"
+                class="btn-jazler-olive h-[36px] rounded-[3px] flex flex-col items-center justify-center cursor-pointer px-1">
+                <span class="text-[10.5px] font-bold leading-[1.05] text-center">🕒 Hora / Temp.</span>
+                <span id="currentTempBadge" class="text-[9px] text-[#fff275] font-mono leading-none mt-0.5">26°C • Pastas</span>
+              </button>
+              <div class="grid grid-cols-[1fr_1fr_26px] gap-[2px]">
+                <button onclick="announceTimeNow()" class="btn-silver h-[24px] rounded-[2px] text-[9.5px] font-bold leading-none px-0.5 cursor-pointer">▶ Hora</button>
+                <button onclick="announceTemperatureNow()" class="btn-silver h-[24px] rounded-[2px] text-[9.5px] font-bold leading-none px-0.5 cursor-pointer">▶ Temp.</button>
+                <button onclick="openTimeTempModal()" title="Configurar pastas e temperatura" class="btn-silver h-[24px] rounded-[2px] text-[11px] font-bold leading-none cursor-pointer">⚙</button>
+              </div>
+            </div>
+
+            <div class="h-[4px] bg-[#d90000] border border-[#520000] flex items-center justify-between px-1 text-[7px] text-white leading-none">
+              <span>-</span><span>-</span>
+            </div>
+
+            <!-- PAINEL GRAVADOR DE CENSURA WITH REAL-TIME SECOND PROGRESSION -->
+            <div class="flex-1 bg-[#1a1c18] border border-[#484d42] rounded-[3px] p-1.5 flex flex-col justify-between">
+              <div class="flex items-center justify-between">
+                <span class="text-[10px] font-bold text-[#ffdd00] uppercase">Gravador de Censura:</span>
+                <span id="censorStatusLed" class="w-2.5 h-2.5 rounded-full bg-red-600 animate-pulse" title="Gravando em tempo real"></span>
+              </div>
+              <div id="censorTimerDisplay" class="font-mono font-bold text-[15px] text-[#00ff2a] text-center">00:00:00</div>
+              <div class="grid grid-cols-2 gap-1">
+                <button onclick="dumpCensorBuffer()" class="btn-silver rounded-[2px] text-[9px] font-bold py-0.5 cursor-pointer" title="Descarregar buffer de atraso">Dump Delay</button>
+                <button onclick="toggleCensorMute()" id="btnCensorMute" class="btn-stop-red rounded-[2px] text-[9px] font-bold py-0.5 cursor-pointer">CENSOR</button>
+                <button onclick="chooseCensorFolder()" class="btn-silver rounded-[2px] text-[9px] font-bold py-0.5 cursor-pointer" title="Escolher a pasta onde os áudios gravados serão salvos">📁 Pasta</button>
+                <button onclick="toggleCensorAudioRecording()" id="btnCensorRec" class="btn-silver rounded-[2px] text-[9px] font-bold py-0.5 cursor-pointer" title="Gravar a saída master em arquivo">● Gravar</button>
+              </div>
+              <div id="censorFolderLabel" class="text-[8px] text-[#9aa092] truncate text-center mt-0.5" title="Pasta de gravação">Pasta: Downloads do navegador</div>
+            </div>
+          </div>
+
+          <div class="col-span-8 flex flex-col gap-[2px]">
+            <div class="h-[24px] bg-gradient-to-r from-[#210909] via-[#3a0d0d] to-[#1a0505] border border-[#521818] px-2 flex items-center justify-between">
+              <div class="flex items-center gap-2">
+                <span id="cartBankNumber" class="text-[14px] font-extrabold text-white">1</span>
+                <span id="cartBankName" class="text-[14px] font-bold text-white">PanMix</span>
+              </div>
+              <span id="cartPlayingCountdown" class="font-mono text-[13px] font-bold text-[#ff4d4d]">--,-</span>
+            </div>
+
+            <div id="cartwallGrid" class="flex-1 grid grid-cols-3 grid-rows-5 gap-[2px]"></div>
+
+            <div class="grid grid-cols-1 gap-[2px] h-[44px] shrink-0">
+              <button onclick="switchCartBank(0)" id="bankBtn0" class="btn-silver active-toggle rounded-[2px] text-[10px] font-bold leading-tight px-0.5 cursor-pointer">PanMix</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-5 gap-[2px] p-[2px] bg-[#0a0a0a] border-t border-[#2b2b2b] h-[54px] shrink-0">
+          <button onclick="cycleCartBank(-1)" class="btn-jazler-green rounded-[3px] flex items-center justify-center cursor-pointer">
+            <span class="text-[18px] font-bold text-white">▲</span>
+          </button>
+
+          <button onclick="cycleCartBank(1)" class="btn-jazler-green rounded-[3px] flex items-center justify-center cursor-pointer">
+            <span class="text-[18px] font-bold text-white">▼</span>
+          </button>
+
+          <button id="btnPlayManual" onclick="playPlaylistManual()" title="Iniciar a playlist do começo (zera o tempo restante)"
+            class="btn-jazler-green rounded-[3px] flex flex-col items-center justify-center px-0.5 cursor-pointer">
+            <svg class="w-5 h-5 text-white mb-0.5" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.5">
+              <circle cx="12" cy="12" r="9" fill="none" stroke-width="2.5"/>
+              <path d="M10 8l6 4-6 4z"/>
+            </svg>
+            <span class="text-[9.5px] font-extrabold leading-none">PLAY</span>
+          </button>
+
+          <button onclick="stopPlaybackCompletely()" title="Parar reprodução imediatamente"
+            class="btn-stop-red rounded-[3px] flex flex-col items-center justify-center px-0.5 cursor-pointer">
+            <svg class="w-5 h-5 text-white mb-0.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+              <circle cx="12" cy="12" r="9"/>
+              <line x1="6" y1="6" x2="18" y2="18"/>
+            </svg>
+            <span class="text-[9.5px] font-extrabold leading-none">STOP</span>
+          </button>
+
+          <button onclick="cycleCartBank(1)" title="Alternar paleta de vinhetas"
+            class="btn-silver rounded-[3px] flex flex-col items-center justify-center px-0.5 cursor-pointer">
+            <svg class="w-5 h-4 text-[#222] mb-0.5" viewBox="0 0 24 18" fill="none" stroke="currentColor" stroke-width="1.8">
+              <rect x="2" y="2" width="12" height="14"/>
+              <line x1="6" y1="2" x2="6" y2="16"/><line x1="10" y1="2" x2="10" y2="16"/>
+              <line x1="2" y1="7" x2="14" y2="7"/><line x1="2" y1="11" x2="14" y2="11"/>
+              <path d="M16 9h6m-2-2l2 2-2 2"/>
+            </svg>
+            <span class="text-[8.5px] font-bold leading-[1.02] text-center">Procurar<br/>Paleta</span>
+          </button>
+        </div>
+
+        <div class="h-[34px] bg-[#141414] border-t border-[#333] px-1 py-0.5 flex items-center gap-1 shrink-0">
+          <button onclick="openControlPanelModal()" title="Painel de Controle"
+            class="flex-1 h-full rounded-[3px] bg-gradient-to-b from-[#b4c6e7] via-[#8ea9db] to-[#6888c4] border border-[#385282] shadow-inner flex items-center justify-center gap-1.5 px-2 cursor-pointer hover:brightness-105">
+            <svg class="w-5 h-5 text-[#17366e] shrink-0" viewBox="0 0 24 24" fill="currentColor">
+              <path d="M22.7 19l-9.1-9.1c.9-2.3.4-5-1.5-6.9-2-2-5-2.4-7.4-1.3L9 6 6 9 1.6 4.7C.4 7.1.9 10.1 2.9 12.1c1.9 1.9 4.6 2.4 6.9 1.5l9.1 9.1c.4.4 1 .4 1.4 0l2.3-2.3c.5-.4.5-1.1.1-1.4z"/>
+            </svg>
+            <span class="text-[10.5px] font-bold text-[#0c1d3d] leading-tight">Painel de Controle</span>
+          </button>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- HIDDEN FILE INPUTS -->
+  <input type="file" id="playlistOpenInput" accept=".m3u,.m3u8,.lst,.rot,.seq,.stu,.txt" class="hidden" onchange="plOpenFile(event)" />
+  <input type="file" id="plLocateInput" webkitdirectory multiple class="hidden" onchange="plLocateFromInput(event)" />
+  <input type="file" id="playlistFileInput" accept="audio/*" multiple class="hidden" onchange="handlePlaylistAudioUpload(event)" />
+  <input type="file" id="jingleFileInput" accept="audio/*" class="hidden" onchange="handleJingleAudioUpload(event)" />
+  <input type="file" id="directFileInput" accept="audio/*" class="hidden" onchange="handleDirectFilePlay(event)" />
+  <input type="file" id="vignetteFolderInput" accept="audio/*" webkitdirectory directory multiple class="hidden" onchange="handleVignetteFolderImport(event)" />
+  <input type="file" id="vignetteFilesInput" accept="audio/*" multiple class="hidden" onchange="handleVignetteFolderImport(event)" />
+  <input type="file" id="musicFolderInput" accept="audio/*" webkitdirectory directory multiple class="hidden" onchange="handleMusicFolderImport(event)" />
+  <input type="file" id="timeAnnounceFolderInput" accept="audio/*" webkitdirectory directory multiple class="hidden" onchange="handleTimeFolderImport(event)" />
+  <input type="file" id="tempAnnounceFolderInput" accept="audio/*" webkitdirectory directory multiple class="hidden" onchange="handleTempFolderImport(event)" />
+  <input type="file" id="pcFolderInput" accept="audio/*" webkitdirectory directory multiple class="hidden" onchange="handlePcFolderImport(event)" />
+  <input type="file" id="pcFilesInput" accept="audio/*" multiple class="hidden" onchange="handlePcFolderImport(event)" />
+  <input type="file" id="autoPilotMusicFolderInput" accept="audio/*" webkitdirectory directory multiple class="hidden" onchange="handleAutoPilotMusicFolder(event)" />
+  <input type="file" id="autoPilotVignetteFolderInput" accept="audio/*" webkitdirectory directory multiple class="hidden" onchange="handleAutoPilotVignetteFolder(event)" />
+
+  <!-- ==================== MODAL: AUTO-PILOT FOLDER SELECTOR ==================== -->
+  <div id="autoPilotModal" class="fixed inset-0 bg-black/80 hidden items-center justify-center z-50 p-3">
+    <div class="bg-[#292d25] border-2 border-[#484d42] rounded-[4px] w-full max-w-lg shadow-2xl overflow-hidden text-white">
+      <div class="bg-gradient-to-r from-[#139900] to-[#4cff33] text-black px-3 py-2 flex items-center justify-between border-b border-[#0b5900]">
+        <span class="font-bold text-sm">▶ Piloto Automático — Seleção Direta no PC &amp; Grade Aleatória</span>
+        <button onclick="closeAutoPilotModal()" class="btn-silver font-bold px-2 py-0.5 text-xs cursor-pointer">X</button>
+      </div>
+      <div class="p-4 space-y-3 text-xs">
+        <div class="bg-[#20241d] p-3 border border-[#484d42] rounded-[2px] space-y-2">
+          <div class="font-bold text-[#ffdd00]">1. Indicar Pasta de Músicas (Direto do PC)</div>
+          <div class="flex items-center justify-between">
+            <span id="apMusicFolderBadge" class="text-[#cccccc] truncate pr-2">Nenhuma pasta selecionada</span>
+            <button onclick="document.getElementById('autoPilotMusicFolderInput').click()" class="btn-proxima px-3 py-1.5 rounded text-xs font-bold text-white cursor-pointer shrink-0">📂 Abrir Pasta do PC</button>
+          </div>
+        </div>
+
+        <div class="bg-[#20241d] p-3 border border-[#484d42] rounded-[2px] space-y-2">
+          <div class="font-bold text-[#6dcff6]">2. Indicar Pasta de Vinhetas (Direto do PC)</div>
+          <div class="flex items-center justify-between">
+            <span id="apVignetteFolderBadge" class="text-[#cccccc] truncate pr-2">Nenhuma pasta selecionada</span>
+            <button onclick="document.getElementById('autoPilotVignetteFolderInput').click()" class="btn-proxima px-3 py-1.5 rounded text-xs font-bold text-white cursor-pointer shrink-0">📂 Abrir Pasta do PC</button>
+          </div>
+        </div>
+
+        <div class="bg-[#20241d] p-3 border border-[#484d42] rounded-[2px] text-xs text-[#cccccc]">
+          ℹ️ Os arquivos selecionados no seu computador são carregados instantaneamente e intercalados na programação com crossfade completo.
+        </div>
+
+        <div class="flex justify-end gap-2 pt-2 border-t border-[#484d42]">
+          <button onclick="closeAutoPilotModal()" class="btn-silver px-4 py-1.5 rounded font-bold text-xs cursor-pointer">Cancelar</button>
+          <button onclick="generateAutoPilotSchedule()" class="btn-piloto-active px-5 py-1.5 rounded font-bold text-xs cursor-pointer">Gerar Programação Aleatória</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: CLEAR PLAYLIST ==================== -->
+  <div id="clearPlaylistConfirmModal" class="fixed inset-0 bg-black/80 hidden items-center justify-center z-50 p-3">
+    <div class="bg-[#292d25] border-2 border-[#484d42] rounded-[4px] w-full max-w-md shadow-2xl overflow-hidden text-white">
+      <div class="bg-gradient-to-r from-[#8f1111] to-[#c91c1c] text-white px-3 py-2 flex items-center justify-between border-b border-[#4d0000]">
+        <span class="font-bold text-sm">⚠️ Confirmar Limpeza da Playlist Atual</span>
+        <button onclick="closeClearPlaylistConfirm()" class="bg-[#d9d9d9] text-black font-bold px-2 py-0.5 text-xs border border-[#3a3a3a] cursor-pointer">X</button>
+      </div>
+      <div class="p-4 space-y-3 text-xs">
+        <p class="text-[#f0f0f0] font-semibold text-sm">Deseja realmente limpar todas as músicas que estão na fila para tocar?</p>
+        <div class="flex justify-end gap-2 pt-2 border-t border-[#484d42]">
+          <button onclick="closeClearPlaylistConfirm()" class="btn-silver px-4 py-1.5 rounded font-bold text-xs cursor-pointer">Cancelar</button>
+          <button onclick="confirmClearPlaylistAction()" class="btn-stop-red px-4 py-1.5 rounded font-bold text-xs cursor-pointer">Sim, Apagar Fila</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: MUSIC FOLDER & RANDOM POOL ==================== -->
+  <div id="musicFolderModal" class="fixed inset-0 bg-black/80 hidden items-center justify-center z-50 p-3">
+    <div class="bg-[#292d25] border-2 border-[#484d42] rounded-[4px] w-full max-w-2xl max-h-[94vh] flex flex-col shadow-2xl overflow-hidden text-white">
+      <div class="bg-gradient-to-r from-[#1b6ca8] to-[#2d9cdb] text-white px-3 py-2 flex items-center justify-between border-b border-[#0d3d61]">
+        <span class="font-bold text-sm">📁 Gestor de Pasta de Músicas &amp; Sorteio Aleatório</span>
+        <button onclick="closeMusicFolderModal()" class="btn-silver font-bold px-2 py-0.5 text-xs cursor-pointer">X</button>
+      </div>
+      <div class="p-3 space-y-3 text-xs overflow-y-auto">
+        <div class="bg-[#20241d] p-2.5 border border-[#484d42] rounded-[2px] flex flex-wrap items-center justify-between gap-2">
+          <button onclick="document.getElementById('musicFolderInput').click()" class="btn-proxima px-3 py-1.5 rounded font-bold text-xs text-white cursor-pointer">📂 Selecionar Pasta de Músicas</button>
+          <span id="musicFolderNameBadge" class="px-2 py-1 bg-black/50 border border-[#484d42] rounded font-mono text-[11px] text-[#00ff2a]">Nenhuma pasta carregada</span>
+        </div>
+        <div class="bg-[#20241d] p-2.5 border border-[#484d42] rounded-[2px] space-y-1">
+          <div class="font-bold text-[#6dcff6]">Músicas Disponíveis (<span id="importedMusicPoolCount">0</span>):</div>
+          <div id="importedMusicPoolList" class="h-[110px] bg-[#141712] border border-[#484d42] overflow-y-auto p-1.5 space-y-1 font-mono text-[11px]"></div>
+        </div>
+        <div class="bg-[#20241d] p-2.5 border border-[#484d42] rounded-[2px] space-y-2">
+          <div class="font-bold text-[#ffd84d]">💾 Playlist atual (fila): salvar / abrir</div>
+          <div class="flex items-center gap-2">
+            <label class="shrink-0" title="Pasta onde estão seus áudios; é colocada na frente do nome de cada arquivo ao salvar">Pasta base dos áudios:</label>
+            <input id="plBasePath" oninput="plSaveBase()" placeholder="ex.: C:\Musicas (opcional)" class="flex-1 bg-[#141712] border border-[#484d42] text-white px-2 py-1 rounded text-xs">
+          </div>
+          <div class="grid grid-cols-5 gap-1">
+            <button onclick="savePlaylist('m3u')" class="btn-silver rounded-[2px] py-1 font-bold cursor-pointer">💾 M3U</button>
+            <button onclick="savePlaylist('lst')" class="btn-silver rounded-[2px] py-1 font-bold cursor-pointer">💾 LST</button>
+            <button onclick="savePlaylist('rot')" class="btn-silver rounded-[2px] py-1 font-bold cursor-pointer">💾 ROT</button>
+            <button onclick="savePlaylist('seq')" class="btn-silver rounded-[2px] py-1 font-bold cursor-pointer">💾 SEQ</button>
+            <button onclick="savePlaylist('stu')" class="btn-silver rounded-[2px] py-1 font-bold cursor-pointer">💾 STU</button>
+          </div>
+          <div class="flex items-center gap-2 flex-wrap">
+            <button onclick="document.getElementById('playlistOpenInput').click()" class="btn-proxima px-3 py-1.5 rounded font-bold text-xs text-white cursor-pointer">📂 Abrir playlist (.m3u .lst .rot .seq .stu)</button>
+            <label class="flex items-center gap-1 cursor-pointer"><input id="plReplace" type="checkbox"> substituir a fila atual</label>
+          </div>
+          <div id="plOpenStatus" class="text-[10px] text-[#9aa092] leading-snug"></div>
+          <button id="plLocateBtn" onclick="plLocateMissing()" class="hidden btn-jazler-olive w-full rounded-[2px] py-1 font-bold cursor-pointer">📂 Localizar arquivos não encontrados…</button>
+        </div>
+        <div class="flex justify-end"><button onclick="closeMusicFolderModal()" class="btn-jazler-green px-4 py-1.5 rounded font-bold text-xs cursor-pointer">Concluir</button></div>
+      </div>
+    </div>
+  </div>
+
+
+  <!-- ==================== MODAL: CONFIGURAÇÃO DO MICROFONE ==================== -->
+  <div id="micConfigModal" class="fixed inset-0 bg-black/80 hidden items-center justify-center z-50 p-3">
+    <div class="bg-[#292d25] border-2 border-[#484d42] rounded-[4px] w-full max-w-md max-h-[94vh] flex flex-col shadow-2xl overflow-hidden text-white">
+      <div class="bg-gradient-to-r from-[#1b6ca8] to-[#2d9cdb] text-white px-3 py-2 flex items-center justify-between shrink-0">
+        <span class="font-bold text-sm">🎙️ Configuração do Microfone</span>
+        <button onclick="closeMicConfig()" class="btn-silver font-bold px-2 py-0.5 text-xs cursor-pointer">X</button>
+      </div>
+      <div class="p-3 space-y-3 text-xs overflow-y-auto">
+        <div class="space-y-1">
+          <div class="flex items-center justify-between">
+            <span class="font-bold text-[#ffd84d]">Entradas de áudio encontradas (<span id="micDeviceCount">0</span>)</span>
+            <button onclick="micRefreshDevices(true)" class="btn-silver rounded-[2px] px-2 py-0.5 font-bold cursor-pointer">🔄 Atualizar</button>
+          </div>
+          <div id="micDeviceList" class="bg-[#141712] border border-[#484d42] max-h-[190px] overflow-y-auto p-1 space-y-0.5"></div>
+          <div id="micDeviceHint" class="text-[10px] text-[#9aa092] leading-snug"></div>
+        </div>
+        <div class="space-y-1">
+          <div class="font-bold text-[#ffd84d]">Nível da entrada selecionada</div>
+          <div class="w-full h-[10px] bg-black/60 border border-[#484d42] rounded-full overflow-hidden"><div id="micTestBar" class="h-full bg-[#00ff2a]" style="width:0%"></div></div>
+          <div id="micTestStatus" class="text-[10px] text-[#9aa092]"></div>
+        </div>
+        <div class="space-y-1">
+          <div class="font-bold text-[#ffd84d]">Processamento do navegador</div>
+          <label class="flex items-center gap-2 cursor-pointer"><input id="micEc" type="checkbox" onchange="micCfgChanged()"> Cancelamento de eco</label>
+          <label class="flex items-center gap-2 cursor-pointer"><input id="micNs" type="checkbox" onchange="micCfgChanged()"> Supressão de ruído</label>
+          <label class="flex items-center gap-2 cursor-pointer"><input id="micAgc" type="checkbox" onchange="micCfgChanged()"> Controle automático de ganho (Auto Gain)</label>
+          <div class="text-[10px] text-[#9aa092]">Para rádio, o recomendado é deixar os três desligados.</div>
+        </div>
+        <div class="flex items-center gap-2">
+          <label class="shrink-0">Música com mic no ar:</label>
+          <input id="micDuck" type="range" min="0" max="100" step="1" class="flex-1" oninput="micCfgChanged()">
+          <span id="micDuckLabel" class="font-mono font-bold text-[#00ff2a] w-10 text-right">18%</span>
+        </div>
+        <div class="flex justify-end"><button onclick="closeMicConfig()" class="btn-jazler-green px-4 py-1.5 rounded font-bold text-xs cursor-pointer">Concluir</button></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: BIBLIOTECA ==================== -->
+  <div id="libraryModal" class="fixed inset-0 bg-black/80 hidden items-center justify-center z-50 p-3">
+    <div class="bg-[#292d25] border-2 border-[#484d42] rounded-[4px] w-full max-w-3xl max-h-[94vh] flex flex-col shadow-2xl overflow-hidden text-white">
+      <div class="bg-gradient-to-r from-[#1b6ca8] to-[#2d9cdb] text-white px-3 py-2 flex items-center justify-between border-b border-[#0d3d61] shrink-0">
+        <span class="font-bold text-sm">📚 Biblioteca de Arquivos</span>
+        <button onclick="closeLibraryModal()" class="btn-silver font-bold px-2 py-0.5 text-xs cursor-pointer">X</button>
+      </div>
+      <div class="p-3 space-y-2.5 text-xs overflow-y-auto">
+        <div class="bg-[#20241d] p-2.5 border border-[#484d42] rounded-[2px] flex flex-wrap items-center gap-2">
+          <button onclick="pickPcFolder()" class="btn-proxima px-3 py-1.5 rounded font-bold text-xs text-white cursor-pointer">📂 Adicionar Pasta</button>
+          <span class="text-[10px] text-[#9aa393]">ou arraste pastas/músicas do PC para qualquer lugar da tela</span>
+          <input id="librarySearch" type="search" oninput="onLibrarySearchInput()" placeholder="Buscar na pasta atual (ou em todas)…" class="flex-1 bg-[#141712] border border-[#484d42] text-white px-2 py-1.5 rounded text-xs" />
+        </div>
+        <div id="libraryBreadcrumb" class="bg-[#1a1d17] border border-[#484d42] px-2 py-1 text-[11px] text-[#9fb8ff] truncate">💻 Biblioteca</div>
+        <div id="libraryList" class="jazler-scroll h-[260px] bg-[#141712] border border-[#484d42] overflow-y-auto p-1 text-[11px] font-mono"></div>
+        <div class="flex justify-end"><button onclick="closeLibraryModal()" class="btn-jazler-green px-4 py-1.5 rounded font-bold text-xs cursor-pointer">Concluir</button></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: HORA / TEMP ==================== -->
+  <div id="timeTempModal" class="fixed inset-0 bg-black/80 hidden items-center justify-center z-50 p-3">
+    <div class="bg-[#292d25] border-2 border-[#484d42] rounded-[4px] w-full max-w-md shadow-2xl overflow-hidden text-white">
+      <div class="bg-gradient-to-r from-[#686b18] to-[#8b8f28] text-white px-3 py-2 flex items-center justify-between border-b">
+        <span class="font-bold text-sm">🕒 Hora Certa &amp; Temperatura</span>
+        <button onclick="closeTimeTempModal()" class="btn-silver font-bold px-2 py-0.5 text-xs cursor-pointer">X</button>
+      </div>
+      <div class="p-4 space-y-3 text-xs">
+        <div class="flex items-center gap-2">
+          <label class="font-bold">Temperatura Atual (°C):</label>
+          <input type="number" id="currentTemperatureInput" value="26" onchange="updateTemperatureValue(this.value)" class="w-16 bg-[#141712] border border-[#484d42] text-[#00ff2a] font-bold text-center p-1 rounded" />
+        </div>
+        <div class="flex items-center gap-2">
+          <button onclick="pickAnnounceFolder('time')" class="btn-silver px-2 py-1 rounded font-bold text-xs cursor-pointer">📂 Pasta Hora Certa</button>
+          <span id="timeFolderBadge" class="text-[#9aa092] truncate">nenhuma pasta</span>
+        </div>
+        <div class="flex items-center gap-2">
+          <button onclick="pickAnnounceFolder('temp')" class="btn-silver px-2 py-1 rounded font-bold text-xs cursor-pointer">📂 Pasta Temperatura</button>
+          <span id="tempFolderBadge" class="text-[#9aa092] truncate">nenhuma pasta</span>
+        </div>
+        <div class="text-[10px] text-[#9aa092] leading-snug">Dica (Hora): arquivo com hora e minuto no nome (14-30.mp3, 1430.mp3, 14h30.mp3) ou arquivos separados: horas (0.mp3 … 23.mp3) e minutos em subpasta/nome com "min" (minutos/30.mp3, 30min.mp3). Subpastas são lidas. Sem o arquivo da hora exata, a hora é lida em voz alta. Temperatura: 26.mp3. A pasta escolhida fica lembrada (o navegador pode pedir permissão de novo).</div>
+        <div class="flex justify-end"><button onclick="closeTimeTempModal()" class="btn-jazler-green px-4 py-1 rounded font-bold text-xs cursor-pointer">Concluir</button></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: AGENDADOR DE EVENTOS (COMERCIAIS / VINHETAS) ==================== -->
+  <style>
+    .ev-box{background:#1b1d19;border:1px solid #3b3f37}
+    .ev-h{background:#2b2f27;padding:3px 8px;font-weight:700;font-size:11px;color:#eee}
+    .ev-b{padding:6px 8px;display:flex;flex-direction:column;gap:5px}
+    .ev-in{background:#101210;border:1px solid #4a4f44;color:#fff;padding:2px 5px;font-size:11px;border-radius:2px;color-scheme:dark}
+    .ev-in:disabled{opacity:.4}
+    .ev-lbl{display:flex;align-items:center;gap:5px;font-size:11px;cursor:pointer}
+    .ev-lbl:has(input:disabled){opacity:.4;cursor:default}
+    .ev-link{color:#6dcff6;font-size:11px;cursor:pointer;text-decoration:underline}
+    .ev-btn{padding:3px 12px;border:1px solid #4a4f44;background:#23261f;color:#fff;font-size:11px;border-radius:2px;cursor:pointer}
+    .ev-btn:disabled{opacity:.4;cursor:default}
+    .ev-mode{flex:1;padding:6px;font-size:11px;font-weight:700;border:1px solid #4a4f44;background:#23261f;color:#fff;cursor:pointer;border-radius:2px}
+    .ev-mode.on{background:#1b6ca8;border-color:#6dcff6}
+    .btn-evt{background:linear-gradient(180deg,#8dff6b 0%,#39ff14 50%,#1fd100 100%);border:1px solid #0b7a00;color:#022400;font-weight:800;border-radius:3px;cursor:pointer;box-shadow:inset 0 1px 0 rgba(255,255,255,.7),0 0 10px rgba(57,255,20,.75);text-shadow:0 1px 0 rgba(255,255,255,.4)}
+    .btn-evt:hover{filter:brightness(1.1);box-shadow:inset 0 1px 0 rgba(255,255,255,.7),0 0 16px rgba(57,255,20,1)}
+    .ev-row{display:grid;grid-template-columns:22px 1.6fr 1.3fr 1.3fr 1fr auto;gap:6px;align-items:center;padding:4px 6px;border-bottom:1px solid #2d3029;font-size:11px}
+    .ev-vol{width:90px;height:16px;transform:rotate(-90deg);accent-color:#39ff14}
+  </style>
+  <div id="evModal" class="fixed inset-0 bg-black/85 hidden items-center justify-center z-50 p-2">
+    <div class="bg-[#232620] border-2 border-[#484d42] rounded-[4px] w-full max-w-4xl max-h-[96vh] flex flex-col shadow-2xl overflow-hidden text-white">
+      <div class="bg-gradient-to-r from-[#0f6b0f] to-[#2eb82e] px-3 py-2 flex items-center justify-between shrink-0">
+        <span id="evTitle" class="font-bold text-sm">Agendador</span>
+        <button onclick="evClose()" class="btn-silver font-bold px-2 py-0.5 text-xs cursor-pointer">X</button>
+      </div>
+
+      <!-- LISTA -->
+      <div id="evListView" class="p-3 space-y-2 overflow-y-auto text-xs">
+        <div class="flex flex-wrap gap-2 items-center">
+          <button onclick="evEdit(null)" class="btn-proxima px-3 py-1.5 rounded font-bold text-white cursor-pointer">➕ Novo agendamento</button>
+          <button onclick="document.getElementById('evtFileInput').click()" class="btn-silver px-3 py-1.5 rounded font-bold cursor-pointer">📂 Abrir .EVT</button>
+          <button onclick="evSaveAll()" class="btn-evt px-4 py-1.5 text-xs">💾 Salvar tudo (.EVT)</button>
+          <button id="evManagerBtn" onclick="openVignetteManagerModal()" class="btn-jazler-olive px-3 py-1.5 rounded font-bold cursor-pointer hidden">⚡ Gestor de Vinhetas</button>
+          <button id="evNowBtn" onclick="insertCommercialBreak()" class="btn-jazler-olive px-3 py-1.5 rounded font-bold cursor-pointer hidden">⏭ Inserir intervalo agora</button>
+        </div>
+        <div id="evListBox" class="jazler-scroll bg-[#141712] border border-[#484d42] min-h-[200px] max-h-[55vh] overflow-y-auto"></div>
+        <div class="text-[10px] text-[#9aa393]">Os agendamentos ficam salvos neste navegador. O .EVT guarda o nome do arquivo/pasta (o navegador não revela o caminho completo); ao abrir o .EVT em outro PC, o app procura o nome na sua Biblioteca.</div>
+      </div>
+
+      <!-- EDITOR -->
+      <div id="evEditView" class="hidden flex-col overflow-y-auto">
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-2 p-2">
+          <div class="flex flex-col gap-2">
+            <div class="ev-box"><div class="ev-h">Data e Hora</div><div class="ev-b">
+              <div class="flex justify-between"><span class="text-[11px]">Data e Hora de Início</span><span class="ev-link" onclick="evTog('evAdvStart')">Opções avançadas</span></div>
+              <div class="flex gap-2 items-center"><input id="evStartDate" type="date" class="ev-in flex-1"><input id="evStartTime" type="time" step="1" class="ev-in w-28"><label class="ev-lbl"><input id="evImmediate" type="checkbox">Imediato</label></div>
+              <div id="evAdvStart" class="hidden ev-lbl">Tolerância de atraso (s): <input id="evTol" type="number" min="1" max="3600" class="ev-in w-16"></div>
+              <label class="ev-lbl"><input id="evUseExp" type="checkbox">Data e Hora de Expiração</label>
+              <div class="flex gap-2 items-center"><input id="evExpDate" type="date" class="ev-in flex-1"><input id="evExpTime" type="time" step="1" class="ev-in w-28"><span class="ev-link" onclick="evTog('evAdvExp')">Opções avançadas</span></div>
+              <label id="evAdvExp" class="hidden ev-lbl"><input id="evExpDel" type="checkbox">Excluir o agendamento ao expirar</label>
+            </div></div>
+
+            <div class="ev-box"><div class="ev-h">Dias da Semana</div><div class="ev-b">
+              <label class="ev-lbl"><input id="evWeekOn" type="checkbox">Dias da Semana</label>
+              <label class="ev-lbl ml-3"><input id="evWeekAll" type="checkbox">Selecionar todos</label>
+              <div class="flex flex-wrap gap-x-3 gap-y-1 ml-3" id="evDays"></div>
+            </div></div>
+
+            <div class="ev-box"><div class="ev-h">Tipo do Evento</div><div class="ev-b">
+              <select id="evType" class="ev-in" onchange="evTypeChanged()"></select>
+              <div id="evSrcRow" class="flex gap-1"><input id="evSrcName" class="ev-in flex-1" readonly placeholder="Nenhum arquivo selecionado" oninput="if(evEl('evType').value==='stream')evEl('evPreBtn').disabled=!this.value.trim()"><button id="evPickBtn" class="ev-btn" onclick="evPickSrc()" title="Escolher no computador">...</button><button id="evGearBtn" class="ev-btn" onclick="evTog('evGearBox')" title="Opções do item">⚙</button></div>
+              <label id="evStreamBox" class="hidden ev-lbl">Duração no ar (min, 0 = até parar manualmente): <input id="evStreamMin" type="number" min="0" max="1440" class="ev-in w-20"></label>
+              <div id="evTypeHint" class="hidden text-[10px] text-[#9aa393] leading-snug"></div>
+              <label id="evGearBox" class="hidden ev-lbl"><input id="evNoRepeat" type="checkbox">Sortear sem repetir o último arquivo (pasta)</label>
+            </div></div>
+
+            <div class="ev-box"><div class="ev-h">Ordenação e Prioridade</div><div class="ev-b">
+              <div class="text-[11px]">Ordem do Evento na Fila</div>
+              <div class="flex gap-3 items-center"><input id="evOrder" type="number" min="0" max="999" class="ev-in w-24"><label class="ev-lbl"><input type="radio" name="evPrio" id="evPrioHigh">Prioridade Alta</label><label class="ev-lbl"><input type="radio" name="evPrio" id="evPrioLow">Prioridade Baixa</label></div>
+              <label class="ev-lbl"><input id="evUseWait" type="checkbox">Utilizar Espera Máxima</label>
+              <div class="flex gap-2 items-center"><input id="evWait" type="time" step="1" class="ev-in w-28"><span class="text-[11px]">Ação após espera</span><select id="evWaitAct" class="ev-in flex-1"><option value="discard">Descartar</option><option value="now">Tocar agora</option><option value="top">Subir para o topo</option></select></div>
+            </div></div>
+            <button id="evPreBtn" class="ev-btn self-start" onclick="evPreview()" disabled>Pré-Escuta</button>
+          </div>
+
+          <div class="flex flex-col gap-2">
+            <div class="ev-box"><div class="ev-h">Modo de Repetição</div><div class="ev-b">
+              <div class="flex gap-2"><button id="evModeTimes" class="ev-mode on" onclick="evSetMode('times')">Por horários e minutos</button><button id="evModeEvery" class="ev-mode" onclick="evSetMode('every')">A cada x minutos</button></div>
+              <div id="evTimesBox" class="flex flex-col gap-1.5">
+                <label class="ev-lbl"><input id="evOtherH" type="checkbox">Outros Horários</label>
+                <div class="border border-[#3b3f37] bg-[#101210] p-1.5"><label class="ev-lbl"><input id="evHAll" type="checkbox">Selecionar todos</label><div id="evHours" class="grid grid-cols-4 gap-x-2 gap-y-1 mt-1"></div></div>
+                <label class="ev-lbl"><input id="evOtherM" type="checkbox">Outros Minutos</label>
+                <div class="flex gap-2"><input id="evMinTxt" class="ev-in flex-1" readonly><button id="evMinBtn" class="ev-btn" onclick="evPickMins()">Escolher...</button></div>
+              </div>
+              <div id="evEveryBox" class="hidden ev-lbl">Repetir a cada <input id="evEvery" type="number" min="1" max="1440" class="ev-in w-20"> minuto(s), a partir da hora de início</div>
+            </div></div>
+
+            <div class="ev-box"><div class="ev-h">Opções Extras</div><div class="ev-b">
+              <label class="ev-lbl"><input id="evUseName" type="checkbox">Usar nome customizado</label>
+              <input id="evName" class="ev-in" maxlength="80">
+              <label class="ev-lbl"><input id="evLock" type="checkbox">Bloquear controles do player durante reprodução</label>
+              <div class="flex gap-2 items-center">
+                <div class="flex-1 flex flex-col gap-1.5">
+                  <label class="ev-lbl"><input id="evOver" type="checkbox">Reproduzir sobre o que está no ar</label>
+                  <label class="ev-lbl ml-4"><input id="evFade" type="checkbox">Ativar fade para locução</label>
+                  <label class="ev-lbl ml-4"><input id="evWaitFade" type="checkbox">Esperar término do fade do player para tocar</label>
+                </div>
+                <div class="w-6 h-[100px] flex items-center justify-center" title="Volume do evento"><input id="evVol" type="range" min="0" max="100" class="ev-vol"></div>
+              </div>
+            </div></div>
+          </div>
+        </div>
+        <div class="flex justify-end gap-2 p-2 border-t border-[#3b3f37] shrink-0">
+          <button class="btn-evt px-5 py-1.5 text-xs" onclick="evConfirm()">Confirmar</button>
+          <button class="ev-btn px-5" onclick="evShow('list')">Cancelar</button>
+        </div>
+      </div>
+    </div>
+  </div>
+  <input type="file" id="evtFileInput" accept=".evt,.EVT" class="hidden" onchange="evImport(event)" />
+  <input type="file" id="evFileInput" accept="audio/*" class="hidden" onchange="evSrcInput(event,false)" />
+  <input type="file" id="evFolderInput" accept="audio/*" webkitdirectory directory multiple class="hidden" onchange="evSrcInput(event,true)" />
+
+  <!-- ==================== MODAL: VINHETAS ==================== -->
+  <div id="vignetteManagerModal" class="fixed inset-0 bg-black/80 hidden items-center justify-center z-50 p-3">
+    <div class="bg-[#292d25] border-2 border-[#484d42] rounded-[4px] w-full max-w-xl shadow-2xl overflow-hidden text-white">
+      <div class="bg-gradient-to-r from-[#0f6b0f] to-[#2eb82e] text-white px-3 py-2 flex items-center justify-between">
+        <span class="font-bold text-sm">⚡ Gestor de Vinhetas</span>
+        <button onclick="closeVignetteManagerModal()" class="btn-silver font-bold px-2 py-0.5 text-xs cursor-pointer">X</button>
+      </div>
+      <div class="p-3 space-y-3 text-xs">
+        <div class="flex gap-2">
+          <button onclick="document.getElementById('vignetteFolderInput').click()" class="btn-proxima px-3 py-1.5 rounded font-bold text-white cursor-pointer">📂 Importar Pasta de Vinhetas</button>
+        </div>
+        <div id="importedVignettesList" class="h-[120px] bg-[#141712] border border-[#484d42] overflow-y-auto p-1 font-mono text-[11px]"></div>
+        <div class="flex justify-end"><button onclick="closeVignetteManagerModal()" class="btn-jazler-green px-4 py-1.5 rounded font-bold text-xs cursor-pointer">Concluir</button></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: PAINEL DE CONTROLE ==================== -->
+  <div id="controlPanelModal" class="fixed inset-0 bg-black/80 hidden items-center justify-center z-50 p-3">
+    <div class="bg-[#292d25] border-2 border-[#484d42] rounded-[4px] w-full max-w-lg shadow-2xl overflow-hidden text-white max-h-[92vh] flex flex-col">
+      <div class="bg-gradient-to-r from-[#1b6ca8] to-[#2d9cdb] text-white px-3 py-2 flex items-center justify-between shrink-0">
+        <span class="font-bold text-sm">Painel de Controle Studio ON</span>
+        <button onclick="closeControlPanelModal()" class="btn-silver font-bold px-2 py-0.5 text-xs cursor-pointer">X</button>
+      </div>
+      <div class="p-4 space-y-3 text-xs overflow-y-auto">
+        <div class="flex items-center gap-2">
+          <label>Volume Master:</label>
+          <input type="range" min="0" max="100" value="85" oninput="updateMasterVolume(this.value)" class="flex-1 accent-[#2eb82e]" />
+          <span id="masterVolumeLabel" class="font-mono font-bold text-[#00ff2a]">85%</span>
+        </div>
+
+        <div class="border border-[#484d42] rounded p-2 space-y-2 bg-[#20241d]">
+          <div class="font-bold text-[#ffd84d]">🎵 Músicas tocadas (sem vinhetas e comerciais)</div>
+          <div class="flex items-center gap-2 flex-wrap">
+            <label>De:</label><input id="repMusicFrom" type="date" class="bg-[#e6e6e6] text-black px-1 h-[22px] border border-[#666]">
+            <label>Até:</label><input id="repMusicTo" type="date" class="bg-[#e6e6e6] text-black px-1 h-[22px] border border-[#666]">
+          </div>
+          <div class="grid grid-cols-4 gap-1">
+            <button onclick="exportMusicReport('txt')" class="btn-silver rounded-[2px] py-1 font-bold cursor-pointer">TXT</button>
+            <button onclick="exportMusicReport('pdf')" class="btn-silver rounded-[2px] py-1 font-bold cursor-pointer">PDF</button>
+            <button onclick="exportMusicReport('xls')" class="btn-silver rounded-[2px] py-1 font-bold cursor-pointer">XLS</button>
+            <button onclick="exportMusicReport('docx')" class="btn-silver rounded-[2px] py-1 font-bold cursor-pointer">DOCX</button>
+          </div>
+        </div>
+
+        <div class="border border-[#484d42] rounded p-2 space-y-2 bg-[#20241d]">
+          <div class="font-bold text-[#ffd84d]">📊 Relatório de comerciais (PDF)</div>
+          <div class="flex items-center gap-2 flex-wrap">
+            <label>De:</label><input id="repCommFrom" type="date" class="bg-[#e6e6e6] text-black px-1 h-[22px] border border-[#666]">
+            <label>Até:</label><input id="repCommTo" type="date" class="bg-[#e6e6e6] text-black px-1 h-[22px] border border-[#666]">
+          </div>
+          <button onclick="exportCommercialReport()" class="btn-jazler-green w-full rounded-[2px] py-1 font-bold cursor-pointer">Gerar relatório de comerciais (PDF)</button>
+        </div>
+
+        <div class="flex items-center justify-between text-[10px] text-[#9aa092]">
+          <span id="playLogInfo">Histórico: 0 execuções registradas</span>
+          <button onclick="clearPlayLog()" class="underline cursor-pointer hover:text-white">Limpar histórico</button>
+        </div>
+        <div class="flex justify-end"><button onclick="closeControlPanelModal()" class="btn-jazler-green px-4 py-1.5 rounded font-bold text-xs cursor-pointer">Concluir</button></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: TRACK INFO ==================== -->
+  <div id="trackInfoModal" class="fixed inset-0 bg-black/80 hidden items-center justify-center z-50 p-3">
+    <div class="bg-[#292d25] border-2 border-[#484d42] rounded-[4px] w-full max-w-md shadow-2xl overflow-hidden text-white">
+      <div class="bg-gradient-to-r from-[#0f6b0f] to-[#2eb82e] text-white px-3 py-2 flex items-center justify-between">
+        <span class="font-bold text-sm">Informação da Faixa</span>
+        <button onclick="closeTrackInfoModal()" class="btn-silver font-bold px-2 py-0.5 text-xs cursor-pointer">X</button>
+      </div>
+      <div id="trackInfoContent" class="p-4 text-xs space-y-2 font-mono"></div>
+      <div class="p-3 bg-[#20241d] flex justify-end"><button onclick="closeTrackInfoModal()" class="btn-jazler-green px-4 py-1 rounded font-bold text-xs cursor-pointer">Fechar</button></div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: LIMPAR HISTÓRICO ==================== -->
+  <div id="clearHistoryConfirmModal" class="fixed inset-0 bg-black/80 hidden items-center justify-center z-50 p-3">
+    <div class="bg-[#292d25] border-2 border-[#484d42] rounded-[4px] w-full max-w-md shadow-2xl overflow-hidden text-white">
+      <div class="bg-gradient-to-r from-[#8f1111] to-[#c91c1c] text-white px-3 py-2 flex items-center justify-between border-b border-[#4d0000]">
+        <span class="font-bold text-sm">⚠️ Apagar Histórico</span>
+        <button onclick="closeClearHistoryConfirm()" class="bg-[#d9d9d9] text-black font-bold px-2 py-0.5 text-xs border border-[#3a3a3a] cursor-pointer">X</button>
+      </div>
+      <div class="p-4 space-y-3 text-xs">
+        <p class="text-[#f0f0f0] font-semibold text-sm">Apagar todo o histórico de execuções? Os relatórios anteriores não poderão mais ser gerados.</p>
+        <div class="flex justify-end gap-2 pt-2 border-t border-[#484d42]">
+          <button onclick="closeClearHistoryConfirm()" class="btn-silver px-4 py-1.5 rounded font-bold text-xs cursor-pointer">Cancelar</button>
+          <button onclick="confirmClearHistoryAction()" class="btn-stop-red px-4 py-1.5 rounded font-bold text-xs cursor-pointer">Sim, Apagar Histórico</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="toastBanner" class="fixed bottom-10 left-1/2 -translate-x-1/2 bg-[#20241d] border border-[#00ff2a] text-[#00ff2a] px-4 py-1.5 rounded shadow-lg text-xs font-bold opacity-0 pointer-events-none transition-opacity duration-200 z-50">
+    Studio ON RS2.8.10 Pronto
+  </div>
+
+  <!-- ==================== OVERLAY: SOLTAR PASTAS/MÚSICAS ==================== -->
+  <div id="dropOverlay" class="fixed inset-0 hidden items-center justify-center pointer-events-none" style="z-index:60;background:rgba(8,36,64,.82);border:4px dashed #6dcff6;">
+    <div class="text-center">
+      <div style="font-size:56px;line-height:1">📂</div>
+      <div class="text-xl font-bold text-white mt-2">Solte aqui suas pastas ou músicas</div>
+      <div class="text-sm text-[#bfe6fb] mt-1">Acesso direto ao computador — nada é copiado nem importado</div>
+    </div>
+  </div>
+
+  <script>
+    /* nome original do arquivo por trás de cada blob URL (usado ao salvar playlists) */
+    const urlNames = new Map();
+    (() => { const orig = URL.createObjectURL.bind(URL);
+      URL.createObjectURL = function (o) { const u = orig(o); try { if (o && o.name) urlNames.set(u, { name: o.name, path: (o.webkitRelativePath || '').split('/').slice(1).join('/') }); } catch (e) {} return u; }; })();
+
+    /* =========================================================================
+       STUDIO ON RS2.8.10 - BROADCAST AUTOMATION ENGINE
+       ========================================================================= */
+
+    let currentTrack = {
+      id: 'now-1',
+      artist: 'Studio ON',
+      title: 'Aguardando Reprodução',
+      category: 'Automático',
+      year: '2026',
+      duration: 0,
+      elapsed: 0,
+      audioUrl: null,
+      synthRoot: 220
+    };
+
+    let playlistQueue = [];
+    let selectedSlotIndex = 0;
+    let isPlaying = false;
+    let loopMode = false;
+    let stopAfterCurrent = false;
+    let autoPilot = true;
+    let currentCartBank = 0;
+    let masterVolume = 0.85;
+
+    let importedMusicPool = [];
+    let importedVignettes = [];
+    let pcBrowserItems = [];
+    let autoPilotMusicFolder = [];
+    let autoPilotVignetteFolder = [];
+
+    let isMicLive = false;
+    let micStream = null;
+    let micAnalyser = null;
+    let micSourceNode = null;
+    let micDuckTargetRatio = 0.18;
+    let currentDuckMultiplier = 1.0;
+
+    let censorSeconds = 0;
+    let isCensorRecording = true;
+    let censorTimerInterval = null;
+    let isStreamingLive = false;
+
+    let audioCtx = null;
+    let masterGainNode = null;
+    let htmlAudioElement = null;
+    let activePadAudio = null;
+    let activePadTimer = null;
+    let synthBeatTimer = null;
+    let synthStep = 0;
+    let isFadingOut = false;
+
+    window.onload = function () {
+      buildHeaderVuSegments();
+      buildProgressBarTicks();
+      renderPlaylistSlots();
+      renderCartwallGrid();
+      updateNowPlayingUI();
+      updateTimersUI();
+      initCensorRecorder(); restoreCensorFolder(); restoreAnnounceFolders();
+      setInterval(refreshScheduledTimes, 1000);
+      startMainBroadcastLoop();
+      renderLibrary();
+      restoreLibraryRoots();
+      evInit();
+      setInterval(engineTick, 50);
+      syncPlayUI();
+    };
+
+    function buildHeaderVuSegments() {
+      const container = document.getElementById('headerVuMeter');
+      if (!container) return;
+      container.innerHTML = '';
+      for (let i = 0; i < 16; i++) {
+        const seg = document.createElement('div');
+        seg.className = 'w-full flex-1 rounded-[1px] transition-opacity duration-75';
+        seg.style.backgroundColor = i >= 13 ? '#ff2a2a' : i >= 10 ? '#ffe600' : '#19ff19';
+        seg.style.opacity = '0.18';
+        container.appendChild(seg);
+      }
+    }
+
+    function buildProgressBarTicks() {
+      const overlay = document.getElementById('progressTicksOverlay');
+      if (!overlay) return;
+      overlay.innerHTML = '';
+      for (let i = 0; i < 95; i++) {
+        const tick = document.createElement('span');
+        tick.className = 'w-[1px] h-full bg-black/55';
+        overlay.appendChild(tick);
+      }
+    }
+
+    function formatSecondsMMSS(totalSec) {
+      const s = Math.max(0, Math.floor(totalSec));
+      const mins = Math.floor(s / 60);
+      const secs = s % 60;
+      return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+    }
+
+    function renderPlaylistSlots() {
+      try { renderUpcomingEvents(); } catch (e) {}
+      const container = document.getElementById('playlistSlotsContainer');
+      if (!container) return;
+      container.innerHTML = '';
+
+      const totalSlots = Math.max(6, playlistQueue.length);
+      for (let i = 0; i < totalSlots; i++) {
+        const track = playlistQueue[i];
+        const slotNumber = i + 1;
+        const isSelected = i === selectedSlotIndex;
+
+        const row = document.createElement('div');
+        row.className = `playlist-slot-card flex items-stretch rounded-[2px] flex-1 min-h-[54px] cursor-pointer relative overflow-hidden ${isSelected ? 'selected-slot' : ''}`;
+        row.onclick = () => {
+          selectedSlotIndex = i;
+          const posEl = document.getElementById('selPositionText');
+          if (posEl) posEl.textContent = String(slotNumber);
+          renderPlaylistSlots();
+        };
+        row.ondblclick = () => {
+          if (track) {
+            selectedSlotIndex = i;
+            promoteSlotToAir(i, false);
+          }
+        };
+
+        const tab = document.createElement('div');
+        tab.className = `slot-num-tab w-[28px] sm:w-[32px] flex items-center justify-center font-bold text-[15px] text-white shrink-0 ${isSelected ? 'active-slot' : ''}`;
+        tab.textContent = slotNumber;
+        row.appendChild(tab);
+
+        if (!track) {
+          const emptyBody = document.createElement('div');
+          emptyBody.className = 'flex-1 flex items-center justify-center text-[#777] text-xs italic';
+          emptyBody.textContent = 'Slot Vazio';
+          row.appendChild(emptyBody);
+          container.appendChild(row);
+          continue;
+        }
+
+        const body = document.createElement('div');
+        body.className = 'flex-1 px-2 py-0.5 flex flex-col justify-between relative min-w-0';
+
+        const topMeta = document.createElement('div');
+        topMeta.className = 'flex items-center justify-between text-[10px] leading-none';
+        topMeta.innerHTML = `
+          <div class="text-[#ffea75] font-semibold truncate">Em: <span class="sched-time" data-idx="${i}">${computeScheduledTimeForIndex(i)}</span></div>
+          <div class="text-[#d4d4d4]">Duração: <strong class="text-white">${formatSecondsMMSS(track.duration)}"</strong></div>
+        `;
+        body.appendChild(topMeta);
+
+        const titles = document.createElement('div');
+        titles.className = 'leading-[1.12] my-0.5';
+        titles.innerHTML = `
+          <div class="text-[13px] font-bold text-white truncate">${escapeHtml(track.artist)}</div>
+          <div class="text-[13px] font-bold text-white truncate">${escapeHtml(track.title)}</div>
+        `;
+        body.appendChild(titles);
+
+        const bottomRow = document.createElement('div');
+        bottomRow.className = 'flex items-center justify-between text-[10px] leading-none';
+        bottomRow.innerHTML = `
+          <div class="flex items-center gap-1 text-[#2eff2e]"><span>♫</span> ${track.isJingle ? '<span class="text-[#ffdd00]">⚡ Vinheta</span>' : ''}</div>
+          <div class="text-[#b8b8b8]">${escapeHtml(track.category)}</div>
+        `;
+        body.appendChild(bottomRow);
+        row.appendChild(body);
+
+        const delBtn = document.createElement('button');
+        delBtn.className = 'shrink-0 w-[24px] flex items-center justify-center text-[#ff8a8a] hover:bg-[#b32020] text-[13px] font-bold cursor-pointer';
+        delBtn.textContent = '✕';
+        delBtn.onclick = (ev) => {
+          ev.stopPropagation();
+          playlistQueue.splice(i, 1);
+          if (selectedSlotIndex >= playlistQueue.length) selectedSlotIndex = Math.max(0, playlistQueue.length - 1);
+          renderPlaylistSlots();
+        };
+        row.appendChild(delBtn);
+        container.appendChild(row);
+      }
+      updatePlaylistTotalDurationUI();
+    }
+
+    function updatePlaylistTotalDurationUI() {
+      const el = document.getElementById('playlistTotalDuration');
+      if (!el) return;
+      const totalSec = playlistQueue.reduce((acc, t) => acc + (t ? t.duration : 0), 0);
+      el.textContent = `${formatSecondsMMSS(totalSec)}"`;
+    }
+
+    /* ==================== BIBLIOTECA DO PC — ACESSO DIRETO (sem importar) ====================
+       - Arraste pastas/músicas do Explorer para qualquer lugar da tela.
+       - Chrome/Edge: usa File System Access API (lê a pasta ao vivo e lembra dela na próxima sessão).
+       - Outros navegadores: usa webkitGetAsEntry / <input webkitdirectory> (vale só para a sessão atual).
+       - As pastas são listadas sob demanda; nenhum arquivo é copiado ou carregado até ir para a fila.
+       ======================================================================================= */
+    const AUDIO_RE = /\.(mp3|wav|ogg|oga|m4a|aac|flac|opus|wma|aif|aiff)$/i;
+    const libNodes = new Map();
+    let libSeq = 0;
+    let libRoots = [];
+    let libCurrent = null;       // null = visão geral da Biblioteca
+    let libLoose = null;         // raiz virtual "Arquivos soltos"
+    let libSearchResults = null; // null = sem busca ativa
+    let libSearchStatus = '';
+    let libSearchToken = 0;
+    let libSearchTimer = null;
+
+    function isAudioFile(f) { return AUDIO_RE.test(f.name) || (f.type || '').indexOf('audio/') === 0; }
+
+    function makeNode(o) {
+      const n = Object.assign({ id: 'n' + (++libSeq), children: null, parent: null }, o);
+      libNodes.set(n.id, n);
+      return n;
+    }
+
+    function sortNodes(arr) {
+      arr.sort((a, b) => a.kind === b.kind
+        ? a.name.localeCompare(b.name, 'pt-BR', { numeric: true, sensitivity: 'base' })
+        : (a.kind === 'dir' ? -1 : 1));
+    }
+
+    function parseTrackName(fileName) {
+      const clean = fileName.replace(/\.[^/.]+$/, '');
+      const parts = clean.split(' - ');
+      return {
+        artist: parts.length > 1 ? parts[0].trim() : 'PC Local',
+        title: parts.length > 1 ? parts.slice(1).join(' - ').trim() : clean
+      };
+    }
+
+    /* ---------- Persistência das pastas (IndexedDB) ---------- */
+    function idbOpen() {
+      return new Promise((res, rej) => {
+        const r = indexedDB.open('studioon-library', 1);
+        r.onupgradeneeded = () => r.result.createObjectStore('roots', { keyPath: 'key' });
+        r.onsuccess = () => res(r.result);
+        r.onerror = () => rej(r.error);
+      });
+    }
+    async function idbPutRoot(rec) {
+      try {
+        const db = await idbOpen();
+        await new Promise((res, rej) => {
+          const tx = db.transaction('roots', 'readwrite');
+          tx.objectStore('roots').put(rec);
+          tx.oncomplete = res; tx.onerror = () => rej(tx.error);
+        });
+      } catch (e) { /* ambiente sem IndexedDB: segue sem persistir */ }
+    }
+    async function idbDelRoot(key) {
+      try {
+        const db = await idbOpen();
+        await new Promise((res, rej) => {
+          const tx = db.transaction('roots', 'readwrite');
+          tx.objectStore('roots').delete(key);
+          tx.oncomplete = res; tx.onerror = () => rej(tx.error);
+        });
+      } catch (e) {}
+    }
+    async function idbAllRoots() {
+      try {
+        const db = await idbOpen();
+        return await new Promise((res, rej) => {
+          const tx = db.transaction('roots', 'readonly');
+          const rq = tx.objectStore('roots').getAll();
+          rq.onsuccess = () => res(rq.result || []);
+          rq.onerror = () => rej(rq.error);
+        });
+      } catch (e) { return []; }
+    }
+
+    async function restoreLibraryRoots() {
+      const recs = await idbAllRoots();
+      for (const rec of recs) {
+        if (!rec.handle) continue;
+        const node = makeNode({ name: rec.name, kind: 'dir', handle: rec.handle, isRoot: true, key: rec.key, needsPermission: true });
+        try {
+          const p = await rec.handle.queryPermission({ mode: 'read' });
+          node.needsPermission = p !== 'granted';
+        } catch (e) {}
+        libRoots.push(node);
+      }
+      renderLibrary();
+    }
+
+    /* ---------- Raízes ---------- */
+    async function addRootHandle(handle) {
+      for (const r of libRoots) {
+        if (r.handle && r.kind === 'dir') {
+          try { if (await r.handle.isSameEntry(handle)) { r.needsPermission = false; return r; } } catch (e) {}
+        }
+      }
+      const node = makeNode({
+        name: handle.name, kind: 'dir', handle, isRoot: true,
+        key: 'r' + Date.now() + Math.random().toString(36).slice(2, 6), needsPermission: false
+      });
+      libRoots.push(node);
+      idbPutRoot({ key: node.key, name: node.name, handle });
+      return node;
+    }
+
+    function upsertRoot(node) {
+      const i = libRoots.findIndex(r => r.key === node.key);
+      if (i >= 0) libRoots[i] = node; else libRoots.push(node);
+    }
+
+    function getLoose() {
+      if (!libLoose) {
+        libLoose = makeNode({ name: 'Arquivos soltos', kind: 'dir', isRoot: true, virtual: true, children: [], key: 'loose' });
+        libRoots.push(libLoose);
+      }
+      return libLoose;
+    }
+
+    function addLooseFile(o) {
+      const l = getLoose();
+      if (l.children.some(c => c.name === o.name && (!c.file || !o.file || c.file.size === o.file.size))) return false;
+      l.children.push(makeNode(Object.assign({ kind: 'file', parent: l }, o)));
+      sortNodes(l.children);
+      return true;
+    }
+
+    function buildTreeFromFiles(files) {
+      const rootName = files[0].webkitRelativePath.split('/')[0];
+      const root = makeNode({ name: rootName, kind: 'dir', isRoot: true, children: [], key: 'fb-' + rootName });
+      files.forEach(f => {
+        const parts = f.webkitRelativePath.split('/').slice(1);
+        let cur = root;
+        for (let i = 0; i < parts.length - 1; i++) {
+          let next = cur.children.find(c => c.kind === 'dir' && c.name === parts[i]);
+          if (!next) { next = makeNode({ name: parts[i], kind: 'dir', parent: cur, children: [] }); cur.children.push(next); }
+          cur = next;
+        }
+        cur.children.push(makeNode({ name: f.name, kind: 'file', file: f, parent: cur }));
+      });
+      (function sortAll(n) { sortNodes(n.children); n.children.forEach(c => { if (c.kind === 'dir') sortAll(c); }); })(root);
+      return root;
+    }
+
+    /* ---------- Leitura sob demanda ---------- */
+    async function listChildren(node) {
+      if (node.children) return node.children;
+      const out = [];
+      if (node.handle && node.kind === 'dir') {
+        for await (const [name, h] of node.handle.entries()) {
+          if (h.kind === 'directory') { if (name[0] !== '.') out.push(makeNode({ name, kind: 'dir', handle: h, parent: node })); }
+          else if (AUDIO_RE.test(name)) out.push(makeNode({ name, kind: 'file', handle: h, parent: node }));
+        }
+      } else if (node.entry) {
+        const reader = node.entry.createReader();
+        while (true) {
+          const batch = await new Promise((res, rej) => reader.readEntries(res, rej));
+          if (!batch.length) break;
+          for (const e of batch) {
+            if (e.isDirectory) { if (e.name[0] !== '.') out.push(makeNode({ name: e.name, kind: 'dir', entry: e, parent: node })); }
+            else if (AUDIO_RE.test(e.name)) out.push(makeNode({ name: e.name, kind: 'file', entry: e, parent: node }));
+          }
+        }
+      }
+      sortNodes(out);
+      node.children = out;
+      return out;
+    }
+
+    async function getNodeFile(n) {
+      if (n.file) return n.file;
+      if (n.handle) return n.handle.getFile();
+      if (n.entry) return new Promise((res, rej) => n.entry.file(res, rej));
+      throw new Error('Arquivo indisponível');
+    }
+
+    async function ensurePermission(n) {
+      const h = n.handle;
+      if (!h || !h.requestPermission) { n.needsPermission = false; return true; }
+      try {
+        let p = await h.queryPermission({ mode: 'read' });
+        if (p !== 'granted') p = await h.requestPermission({ mode: 'read' });
+        n.needsPermission = p !== 'granted';
+        if (p === 'granted') n.children = null;
+        return p === 'granted';
+      } catch (e) { return false; }
+    }
+
+    /* ---------- Navegação ---------- */
+    function clearLibSearch() {
+      libSearchToken++;
+      libSearchResults = null;
+      libSearchStatus = '';
+      const inp = document.getElementById('librarySearch');
+      if (inp) inp.value = '';
+    }
+
+    async function libOpen(id) {
+      const n = libNodes.get(id);
+      if (!n) return;
+      if (n.kind === 'file') { libAddFile(id); return; }
+      if (n.needsPermission) {
+        const ok = await ensurePermission(n);
+        if (!ok) { showToast('🔒 Permissão de leitura negada para essa pasta.'); return; }
+      }
+      try { await listChildren(n); }
+      catch (err) { showToast('Não foi possível ler essa pasta.'); return; }
+      clearLibSearch();
+      libCurrent = n;
+      renderLibrary();
+    }
+
+    function libUp() {
+      clearLibSearch();
+      libCurrent = libCurrent && libCurrent.parent ? libCurrent.parent : null;
+      renderLibrary();
+    }
+
+    function libGoRoot() {
+      clearLibSearch();
+      libCurrent = null;
+      renderLibrary();
+    }
+
+    function isInside(node, ancestor) {
+      for (let n = node; n; n = n.parent) if (n === ancestor) return true;
+      return false;
+    }
+
+    function libRemoveRoot(id) {
+      const n = libNodes.get(id);
+      if (!n) return;
+      libRoots = libRoots.filter(r => r !== n);
+      if (n === libLoose) libLoose = null;
+      if (n.key) idbDelRoot(n.key);
+      if (libCurrent && isInside(libCurrent, n)) libCurrent = null;
+      renderLibrary();
+      showToast(`Pasta "${n.name}" removida da lista (nada foi apagado do PC).`);
+    }
+
+    /* ---------- Abrir pasta (botão) ---------- */
+    async function pickPcFolder() {
+      if (window.showDirectoryPicker) {
+        try {
+          const h = await window.showDirectoryPicker({ id: 'studioon-music', mode: 'read' });
+          const node = await addRootHandle(h);
+          await libOpen(node.id);
+          showToast(`📁 Pasta "${node.name}" conectada (leitura direta).`);
+          return;
+        } catch (err) {
+          if (err && err.name === 'AbortError') return;
+          /* iframe/sandbox ou navegador sem permissão: usa o seletor clássico */
+        }
+      }
+      document.getElementById('pcFolderInput').click();
+    }
+
+    /* Fallback: <input webkitdirectory> e <input multiple> */
+    function handlePcFolderImport(event) {
+      const all = Array.from(event.target.files || []);
+      event.target.value = '';
+      const audio = all.filter(isAudioFile);
+      if (audio.length === 0) { showToast('Nenhum arquivo de áudio encontrado.'); return; }
+      if (audio[0].webkitRelativePath) {
+        const root = buildTreeFromFiles(audio);
+        upsertRoot(root);
+        clearLibSearch();
+        libCurrent = root;
+        showToast(`📁 Pasta "${root.name}" aberta (${audio.length} música(s)).`);
+      } else {
+        let added = 0;
+        audio.forEach(f => { if (addLooseFile({ name: f.name, file: f })) added++; });
+        clearLibSearch();
+        libCurrent = getLoose();
+        showToast(`🎵 ${added} arquivo(s) adicionados.`);
+      }
+      renderLibrary();
+    }
+
+    /* ---------- Arrastar e soltar ---------- */
+    async function handleLibraryDrop(e) {
+      const dt = e.dataTransfer;
+      const jobs = [];
+      /* Tudo que depende do DataTransfer precisa ser pedido de forma síncrona */
+      if (dt.items && dt.items.length) {
+        for (const it of Array.from(dt.items)) {
+          if (it.kind !== 'file') continue;
+          jobs.push({
+            handleP: typeof it.getAsFileSystemHandle === 'function' ? it.getAsFileSystemHandle().catch(() => null) : Promise.resolve(null),
+            entry: typeof it.webkitGetAsEntry === 'function' ? it.webkitGetAsEntry() : null,
+            file: it.getAsFile()
+          });
+        }
+      } else {
+        Array.from(dt.files || []).forEach(f => jobs.push({ handleP: Promise.resolve(null), entry: null, file: f }));
+      }
+
+      let dirs = 0, files = 0, lastDir = null;
+      for (const j of jobs) {
+        const h = await j.handleP;
+        if (h && h.kind === 'directory') {
+          lastDir = await addRootHandle(h); dirs++;
+        } else if (h && h.kind === 'file') {
+          if (AUDIO_RE.test(h.name) && addLooseFile({ name: h.name, handle: h })) files++;
+        } else if (j.entry && j.entry.isDirectory) {
+          const node = makeNode({ name: j.entry.name, kind: 'dir', entry: j.entry, isRoot: true, key: 'en-' + j.entry.name });
+          upsertRoot(node); lastDir = node; dirs++;
+        } else if (j.file && isAudioFile(j.file)) {
+          if (addLooseFile({ name: j.file.name, file: j.file })) files++;
+        }
+      }
+
+      if (!dirs && !files) { showToast('Nenhuma pasta ou música reconhecida no que foi solto.'); return; }
+      if (dirs === 1 && !files && lastDir) await libOpen(lastDir.id);
+      else { clearLibSearch(); libCurrent = null; renderLibrary(); }
+      const parts = [];
+      if (dirs) parts.push(`${dirs} pasta(s)`);
+      if (files) parts.push(`${files} arquivo(s)`);
+      showToast(`📂 ${parts.join(' e ')} conectado(s) — sem importar.`);
+    }
+
+    let libDragDepth = 0;
+    function dragHasFiles(e) { return e.dataTransfer && Array.from(e.dataTransfer.types || []).indexOf('Files') >= 0; }
+    function setDropOverlay(on) {
+      const o = document.getElementById('dropOverlay');
+      if (!o) return;
+      o.classList.toggle('hidden', !on);
+      o.classList.toggle('flex', on);
+    }
+    window.addEventListener('dragenter', e => { if (!dragHasFiles(e)) return; e.preventDefault(); libDragDepth++; setDropOverlay(true); });
+    window.addEventListener('dragover', e => { if (!dragHasFiles(e)) return; e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; });
+    window.addEventListener('dragleave', e => { if (!dragHasFiles(e)) return; libDragDepth = Math.max(0, libDragDepth - 1); if (!libDragDepth) setDropOverlay(false); });
+    window.addEventListener('drop', e => {
+      if (!dragHasFiles(e)) return;
+      e.preventDefault();
+      libDragDepth = 0; setDropOverlay(false);
+      handleLibraryDrop(e);
+    });
+
+    /* ---------- Fila ---------- */
+    const durQueue = [];
+    let durBusy = false;
+    function probeAudioDuration(url, cb) { durQueue.push({ url, cb }); pumpDurQueue(); }
+    function pumpDurQueue() {
+      if (durBusy || !durQueue.length) return;
+      durBusy = true;
+      const { url, cb } = durQueue.shift();
+      const a = new Audio();
+      a.preload = 'metadata';
+      let done = false;
+      let timer = null;
+      const fin = (d) => {
+        if (done) return;
+        done = true; clearTimeout(timer);
+        a.onloadedmetadata = a.onerror = null;
+        a.removeAttribute('src'); a.load();
+        if (d) cb(d);
+        durBusy = false; pumpDurQueue();
+      };
+      timer = setTimeout(() => fin(0), 4000);
+      a.onloadedmetadata = () => fin(isFinite(a.duration) ? Math.round(a.duration) : 0);
+      a.onerror = () => fin(0);
+      a.src = url;
+    }
+
+    async function libEnqueue(n, silent) {
+      const file = await getNodeFile(n);
+      if (!n.url) n.url = URL.createObjectURL(file);
+      urlNames.set(n.url, { name: n.name, path: nodeRelPath(n) });
+      const { artist, title } = parseTrackName(n.name);
+      const item = {
+        id: 'q-pc-' + Math.random(),
+        scheduledTime: '',
+        artist, title,
+        duration: 180,
+        category: 'PC Local',
+        auto: true,
+        isJingle: false,
+        audioUrl: n.url,
+        synthRoot: 220
+      };
+      playlistQueue.push(item);
+      probeAudioDuration(n.url, d => { item.duration = d; renderPlaylistSlots(); });
+      if (!silent) { renderPlaylistSlots(); showToast(`Adicionado à playlist: ${artist} - ${title}`); }
+    }
+
+    async function libAddFile(id) {
+      const n = libNodes.get(id);
+      if (!n || n.kind !== 'file') return;
+      try { await libEnqueue(n, false); }
+      catch (e) { showToast('Não foi possível abrir esse arquivo (movido ou sem permissão).'); }
+    }
+
+    async function libAddFolder(id) {
+      const n = libNodes.get(id);
+      if (!n) return;
+      if (n.needsPermission && !(await ensurePermission(n))) { showToast('🔒 Permissão de leitura negada.'); return; }
+      let kids;
+      try { kids = await listChildren(n); } catch (e) { showToast('Não foi possível ler essa pasta.'); return; }
+      const files = kids.filter(k => k.kind === 'file');
+      if (!files.length) { showToast('Nenhuma música direto nessa pasta (abra-a para ver as subpastas).'); return; }
+      let ok = 0;
+      for (const f of files) { try { await libEnqueue(f, true); ok++; } catch (e) {} }
+      renderPlaylistSlots();
+      showToast(`➕ ${ok} música(s) de "${n.name}" adicionadas à fila.`);
+    }
+
+    /* ---------- Busca (janela Biblioteca) ---------- */
+    function onLibrarySearchInput() {
+      clearTimeout(libSearchTimer);
+      libSearchTimer = setTimeout(runLibrarySearch, 250);
+    }
+    function renderLibraryList() { onLibrarySearchInput(); }
+
+    async function runLibrarySearch() {
+      const inp = document.getElementById('librarySearch');
+      const q = (inp && inp.value || '').trim().toLowerCase();
+      const token = ++libSearchToken;
+      if (!q) { libSearchResults = null; libSearchStatus = ''; renderLibrary(); return; }
+      libSearchResults = [];
+      libSearchStatus = 'Buscando…';
+      renderLibrary();
+      const queue = libCurrent ? [libCurrent] : libRoots.filter(r => !r.needsPermission);
+      let visited = 0;
+      while (queue.length && libSearchResults.length < 300) {
+        const n = queue.shift();
+        let kids;
+        try { kids = await listChildren(n); } catch (e) { continue; }
+        if (token !== libSearchToken) return;
+        for (const k of kids) {
+          if (k.kind === 'dir') queue.push(k);
+          else if (k.name.toLowerCase().indexOf(q) >= 0) libSearchResults.push(k);
+        }
+        if (++visited % 15 === 0) renderLibrary();
+      }
+      if (token !== libSearchToken) return;
+      libSearchStatus = `${libSearchResults.length}${libSearchResults.length >= 300 ? '+' : ''} resultado(s)`;
+      renderLibrary();
+    }
+
+    /* ---------- Desenho ---------- */
+    const LIB_ROW = 'flex items-center justify-between gap-2 px-2 py-[3px] rounded hover:bg-white/10 text-[#f0f0f0] cursor-pointer';
+
+    function libDirRowHtml(n) {
+      const lock = n.needsPermission ? ' <span class="text-[#ffb347] text-[10px]">🔒 clique para reativar o acesso</span>' : '';
+      const buttons = n.isRoot
+        ? `<button onclick="event.stopPropagation();libRemoveRoot('${n.id}')" title="Remover da lista (não apaga nada do PC)" class="btn-silver px-1.5 py-0.5 rounded text-[10px] font-bold cursor-pointer">✕</button>`
+        : '';
+      const addBtn = n.needsPermission ? '' :
+        `<button onclick="event.stopPropagation();libAddFolder('${n.id}')" title="Adicionar as músicas desta pasta à fila" class="btn-jazler-olive px-2 py-0.5 rounded text-[10px] font-bold cursor-pointer">+ Pasta</button>`;
+      return `<div class="${LIB_ROW}" onclick="libOpen('${n.id}')">
+        <div class="truncate"><span class="text-[#ffdd00]">📁</span> <span>${escapeHtml(n.name)}</span>${lock}</div>
+        <div class="flex gap-1 shrink-0">${addBtn}${buttons}</div></div>`;
+    }
+
+    function libFileRowHtml(n, showPath) {
+      const { artist, title } = parseTrackName(n.name);
+      const label = artist === 'PC Local' ? title : `${artist} - ${title}`;
+      const where = showPath && n.parent ? ` <span class="text-[#8c8c8c] text-[10px]">— ${escapeHtml(n.parent.name)}</span>` : '';
+      return `<div class="${LIB_ROW}" ondblclick="libAddFile('${n.id}')" title="Duplo clique para adicionar à fila">
+        <div class="truncate"><span class="text-[#6dcff6] font-bold">♫</span> <span>${escapeHtml(label)}</span>${where}</div>
+        <button onclick="event.stopPropagation();libAddFile('${n.id}')" class="btn-jazler-green px-2 py-0.5 rounded text-[10px] font-bold cursor-pointer shrink-0">+ Fila</button></div>`;
+    }
+
+    function libEmptyHtml() {
+      const note = window.showDirectoryPicker ? '' :
+        '<div class="mt-1 text-[10px] text-[#999]">Dica: no Chrome/Edge as pastas ficam salvas entre sessões.</div>';
+      return `<div class="text-[#bbb] p-3 text-center leading-snug">📂 Arraste pastas ou músicas do seu computador e solte aqui<br>
+        <span class="text-[10px] text-[#999]">ou clique em "Selecionar Pasta". Nada é copiado nem importado — a pasta é lida direto do PC.</span>${note}</div>`;
+    }
+
+    function renderLibrary() {
+      const boxes = ['pcBrowserList', 'libraryList'].map(id => document.getElementById(id)).filter(Boolean);
+      const crumbBoxes = ['pcBreadcrumb', 'libraryBreadcrumb'].map(id => document.getElementById(id)).filter(Boolean);
+      let html = '';
+
+      if (libSearchResults) {
+        html = libSearchResults.map(n => libFileRowHtml(n, true)).join('');
+        if (!html) html = `<div class="text-[#bbb] p-3 text-center">${libSearchStatus === 'Buscando…' ? 'Buscando…' : 'Nada encontrado.'}</div>`;
+      } else if (!libCurrent) {
+        html = libRoots.length ? libRoots.map(libDirRowHtml).join('') : libEmptyHtml();
+      } else {
+        const kids = libCurrent.children || [];
+        html = `<div class="${LIB_ROW}" onclick="libUp()"><div class="truncate text-[#6dcff6]">⬆ .. (voltar)</div></div>`;
+        html += kids.map(k => k.kind === 'dir' ? libDirRowHtml(k) : libFileRowHtml(k, false)).join('');
+        if (!kids.length) html += '<div class="text-[#999] p-2 text-center">Pasta vazia (sem subpastas nem músicas).</div>';
+      }
+      boxes.forEach(b => { b.innerHTML = html; });
+
+      let crumb = '<span class="cursor-pointer hover:underline" onclick="libGoRoot()">💻 Biblioteca</span>';
+      const chain = [];
+      for (let n = libCurrent; n; n = n.parent) chain.unshift(n);
+      chain.forEach((n, i) => {
+        crumb += ' › ' + (i === chain.length - 1
+          ? `<b class="text-white">${escapeHtml(n.name)}</b>`
+          : `<span class="cursor-pointer hover:underline" onclick="libOpen('${n.id}')">${escapeHtml(n.name)}</span>`);
+      });
+      if (libSearchResults) crumb += ` <span class="text-[#ffdd00]">• busca${libCurrent ? ' em "' + escapeHtml(libCurrent.name) + '"' : ''}: ${escapeHtml(libSearchStatus)}</span>`;
+      crumbBoxes.forEach(c => { c.innerHTML = crumb; });
+    }
+
+    function renderPcBrowserList() { renderLibrary(); }
+
+    /* ==================== AGENDADOR DE EVENTOS — COMERCIAIS & VINHETAS ==================== */
+    const EV_KINDS = { comercial: { label: 'Comerciais', cat: 'Comercial' }, vinheta: { label: 'Vinhetas', cat: 'Vinheta' } };
+    const EV_DAYS = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
+    let evKind = 'comercial', evAll = { comercial: [], vinheta: [] };
+    let evSrc = new Map(), evDraft = null, evDraftSrc = null, evPrev = null, evMainDuck = null;
+    const evEl = id => document.getElementById(id);
+    const pad2 = n => String(n).padStart(2, '0');
+    const todayStr = (d = new Date()) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+    const timeStr = (d = new Date()) => `${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}`;
+    const hms = s => { const p = String(s || '0:0:0').split(':').map(Number); return (p[0] || 0) * 3600 + (p[1] || 0) * 60 + (p[2] || 0); };
+    const fmtDT = d => `${pad2(d.getDate())}/${pad2(d.getMonth() + 1)} ${timeStr(d)}`;
+    const evStartDT = ev => new Date(ev.startDate + 'T' + (ev.startTime.length === 5 ? ev.startTime + ':00' : ev.startTime));
+    const evExpDT = ev => new Date(ev.expDate + 'T' + (ev.expTime.length === 5 ? ev.expTime + ':00' : ev.expTime));
+
+    function evNew(kind) {
+      const n = new Date();
+      return { id: 'ev' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), kind, enabled: true,
+        startDate: todayStr(n), startTime: timeStr(n), immediate: false, tol: 10,
+        useExp: false, expDate: todayStr(n), expTime: timeStr(n), expDel: false,
+        weekOn: true, days: [true, true, true, true, true, true, true],
+        type: 'file', srcName: '', noRepeat: false, order: 50, prio: 'low',
+        useWait: false, wait: '00:00:00', waitAct: 'discard',
+        mode: 'times', otherH: false, hours: [], otherM: false, mins: [], every: 30,
+        useName: false, name: '', lock: false, over: false, fade: false, waitFade: false, vol: 100, streamMin: 0, lastFired: '' };
+    }
+
+    /* ---------- persistência ---------- */
+    function evSave() { try { localStorage.setItem('studioon-events', JSON.stringify(evAll)); } catch (e) {} }
+    function evLoad() {
+      try { const j = JSON.parse(localStorage.getItem('studioon-events') || 'null'); if (j) { evAll.comercial = j.comercial || []; evAll.vinheta = j.vinheta || []; } } catch (e) {}
+    }
+    async function evDbOp(mode, fn) {
+      try {
+        const db = await new Promise((res, rej) => { const r = indexedDB.open('studioon-events', 1); r.onupgradeneeded = () => r.result.createObjectStore('src'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
+        return await new Promise((res, rej) => { const tx = db.transaction('src', mode); const rq = fn(tx.objectStore('src')); tx.oncomplete = () => res(rq && rq.result); tx.onerror = () => rej(tx.error); });
+      } catch (e) { return null; }
+    }
+    async function evLoadHandles() {
+      for (const k of ['comercial', 'vinheta']) for (const ev of evAll[k]) {
+        const h = await evDbOp('readonly', s => s.get(ev.id)); if (h) { evSrc.set(ev.id, { handle: h }); ev._perm = await evHasPerm(h, false); }
+      }
+    }
+
+    /* ---------- fontes de áudio ---------- */
+    async function evHasPerm(h, ask) {
+      try { let p = await h.queryPermission({ mode: 'read' }); if (p !== 'granted' && ask) p = await h.requestPermission({ mode: 'read' }); return p === 'granted'; } catch (e) { return false; }
+    }
+    async function evFilesOf(src) {
+      if (!src) return [];
+      if (src.file) return [{ name: src.file.name, get: async () => src.file }];
+      if (src.files) return src.files.map(f => ({ name: f.name, get: async () => f }));
+      const h = src.handle; if (!h) return [];
+      if (!(await evHasPerm(h, false))) throw new Error('perm');
+      if (h.kind === 'file') return [{ name: h.name, get: () => h.getFile() }];
+      const out = [];
+      for await (const [n, x] of h.entries()) if (x.kind === 'file' && AUDIO_RE.test(n)) out.push({ name: n, get: () => x.getFile() });
+      return out;
+    }
+    async function evFromLibrary(ev) {
+      const want = (ev.srcName || '').toLowerCase(); if (!want) return [];
+      const q = libRoots.filter(r => !r.needsPermission).map(r => [r, 0]); let seen = 0;
+      while (q.length && seen++ < 3000) {
+        const [n, d] = q.shift();
+        if (n.name.toLowerCase() === want && (ev.type === 'folder') === (n.kind === 'dir')) {
+          if (n.kind === 'file') return [{ name: n.name, get: () => getNodeFile(n) }];
+          return (await listChildren(n)).filter(k => k.kind === 'file').map(k => ({ name: k.name, get: () => getNodeFile(k) }));
+        }
+        if (n.kind === 'dir' && d < 5) { try { (await listChildren(n)).forEach(k => q.push([k, d + 1])); } catch (e) {} }
+      }
+      return [];
+    }
+    async function evCandidates(ev) {
+      let list = [];
+      try { list = await evFilesOf(evSrc.get(ev.id)); } catch (e) { if (e.message === 'perm') showToast(`🔒 Reative o acesso de "${ev.srcName}" (Agendador › 🔒).`); }
+      if (!list.length) { try { list = await evFromLibrary(ev); } catch (e) {} }
+      return list;
+    }
+
+    /* ---------- disparo ---------- */
+    /* locução de hora/temperatura e streaming */
+    function evAnnounceItems(ev) {
+      const out = [];
+      if (ev.type === 'time' || ev.type === 'timetemp') {
+        const d = new Date(), tt = `Hora Certa ${pad2(d.getHours())}:${pad2(d.getMinutes())}`, clips = timeClips(d);
+        if (clips.length) clips.forEach(c => out.push({ url: c.url, title: tt })); else out.push({ timeAnnounce: true, title: tt });
+      }
+      if (ev.type === 'temp' || ev.type === 'timetemp') {
+        if (!tempAnnounceFiles.length) { showToast('⚠ Indique a pasta da Temperatura em 🕒 Hora / Temp. (tela principal).'); return null; }
+        const f = pickTempFile(); out.push({ url: f.url, title: `Temperatura ${currentTemperature}°C` });
+      }
+      return out;
+    }
+    function evFireSpecial(ev) {
+      const K = EV_KINDS[ev.kind];
+      const mk = (title, url, dur, extra) => Object.assign({ id: 'q-ev-' + Math.random(), scheduledTime: '', artist: K.cat, title: ev.useName && ev.name ? ev.name : title,
+        duration: dur, category: K.cat, evType: ev.type, auto: true, isJingle: true, audioUrl: url, synthRoot: 220, evLock: ev.lock, evVol: ev.vol / 100, evPrio: ev.prio, evOrder: ev.order }, extra || {});
+      let items;
+      if (ev.type === 'stream') {

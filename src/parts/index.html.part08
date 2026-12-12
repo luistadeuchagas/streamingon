@@ -1,0 +1,1677 @@
+        if (!/^https?:\/\//i.test(ev.srcName || '')) { showToast('⚠ Endereço de streaming inválido — edite o agendamento.'); return; }
+        const sec = (ev.streamMin || 0) * 60;
+        items = [mk('Streaming da Internet', ev.srcName, sec || 3600, { isStream: true, streamSec: sec })];
+      } else {
+        const a = evAnnounceItems(ev); if (!a || !a.length) return;
+        items = a.map(x => { const it = mk(x.title, x.url || null, 8, x.timeAnnounce ? { timeAnnounce: true } : null); if (x.url) probeAudioDuration(x.url, d => { it.duration = d; renderPlaylistSlots(); }); return it; });
+      }
+      if (ev.over) return evPlayOver(ev, items);
+      if (ev.useWait && hms(ev.wait) > 0) items.forEach(it => { it.evExpire = Date.now() + hms(ev.wait) * 1000; it.evAct = ev.waitAct; });
+      items.forEach(it => evEnqueue(ev, it));
+    }
+    async function evFire(ev) {
+      if (ev.type === 'time' || ev.type === 'temp' || ev.type === 'timetemp' || ev.type === 'stream') return evFireSpecial(ev);
+      const K = EV_KINDS[ev.kind]; let pick = null, url = null;
+      if (ev.type !== 'marker') {
+        const list = await evCandidates(ev);
+        if (!list.length) { showToast(`⚠ ${K.cat}: "${ev.srcName || '?'}" não encontrado — edite o agendamento.`); return; }
+        pick = list[Math.floor(Math.random() * list.length)];
+        if (ev.noRepeat && list.length > 1) while (pick.name === ev.lastPick) pick = list[Math.floor(Math.random() * list.length)];
+        ev.lastPick = pick.name;
+        try { url = URL.createObjectURL(await pick.get()); } catch (e) { showToast('⚠ Não foi possível abrir o arquivo do evento.'); return; }
+      }
+      const p = pick ? parseTrackName(pick.name) : { artist: K.cat, title: 'Intervalo Comercial' };
+      const item = { id: 'q-ev-' + Math.random(), scheduledTime: '', artist: (ev.useName && ev.name) || p.artist === 'PC Local' ? K.cat : p.artist,
+        title: ev.useName && ev.name ? ev.name : p.title, duration: ev.kind === 'comercial' ? 30 : 8, category: K.cat, auto: true, isJingle: true,
+        audioUrl: url, synthRoot: 220, evLock: ev.lock, evVol: ev.vol / 100, evPrio: ev.prio, evOrder: ev.order };
+      if (url) probeAudioDuration(url, d => { item.duration = d; renderPlaylistSlots(); });
+      if (ev.over && url) return evPlayOver(ev, item);
+      if (ev.useWait && hms(ev.wait) > 0) { item.evExpire = Date.now() + hms(ev.wait) * 1000; item.evAct = ev.waitAct; }
+      evEnqueue(ev, item);
+    }
+    function evEnqueue(ev, item) {
+      const isEv = q => q && q.evPrio; let i = 0;
+      while (isEv(playlistQueue[i]) && playlistQueue[i].evOrder <= item.evOrder) i++;
+      if (ev.prio === 'low') { if (playlistQueue[i] && !isEv(playlistQueue[i])) i++; while (isEv(playlistQueue[i]) && playlistQueue[i].evOrder <= item.evOrder) i++; }
+      playlistQueue.splice(i, 0, item);
+      renderPlaylistSlots();
+      showToast(`${ev.prio === 'high' ? '⏫' : '⏬'} ${EV_KINDS[ev.kind].cat} na fila (posição ${i + 1}): ${item.title}`);
+    }
+    async function evPlayOver(ev, item) {
+      const items = Array.isArray(item) ? item : [item];
+      if (ev.fade) { duckEvTarget = 0.2; if (ev.waitFade) await new Promise(r => setTimeout(r, 850)); }
+      let k = 0, timer = null;
+      const finish = () => { clearTimeout(timer); if (ev.fade) duckEvTarget = 1; };
+      const next = () => {
+        if (k >= items.length) { finish(); return; }
+        const it = items[k++];
+        try { logPlay(it); } catch (e) {}
+        if (it.timeAnnounce) { speakText(timeSpeechText(new Date()), next, true); showToast(`▶ ${it.title} (sobre o que está no ar)`); return; }
+        const a = new Audio(it.audioUrl); a.volume = Math.min(1, masterVolume * ev.vol / 100);
+        a.onended = next; a.onerror = () => { showToast('⚠ Não foi possível tocar: ' + it.title); next(); };
+        if (it.streamSec > 0) timer = setTimeout(() => { try { a.pause(); a.removeAttribute('src'); a.load(); } catch (e) {} next(); }, it.streamSec * 1000);
+        a.play().catch(() => { showToast('⚠ O navegador bloqueou o áudio — clique na tela.'); next(); });
+        showToast(`▶ ${it.title} (sobre o que está no ar)`);
+      };
+      next();
+    }
+    function evWaitTick() {
+      const now = Date.now();
+      for (let i = playlistQueue.length - 1; i >= 0; i--) {
+        const q = playlistQueue[i];
+        if (q.evExpire && now > q.evExpire) {
+          q.evExpire = 0;
+          if (q.evAct === 'discard') { playlistQueue.splice(i, 1); showToast(`Espera máxima excedida — descartado: ${q.title}`); }
+          else if (q.evAct === 'now') promoteSlotToAir(i, true);
+          else { playlistQueue.splice(i, 1); playlistQueue.unshift(q); }
+          renderPlaylistSlots();
+        }
+      }
+    }
+    /* promoção: volume do evento + bloqueio de controles */
+    ['toggleAudioPlayback', 'stopPlaybackCompletely', 'playNextTrack', 'restartCurrentTrack', 'playPlaylistManual'].forEach(n => {
+      const o = window[n];
+      window[n] = function () { if (currentTrack.evLock && isPlaying) { showToast('🔒 Controles bloqueados durante este evento.'); return; } return o.apply(this, arguments); };
+    });
+
+    /* ---------- cálculo de horários ---------- */
+    const evDayOk = (ev, d) => !ev.weekOn || ev.days[d.getDay()];
+    function evDayTimes(ev, day) {
+      const s = hms(ev.startTime), ss = s % 60, H = new Set([Math.floor(s / 3600)]), M = new Set([Math.floor(s % 3600 / 60)]), out = [];
+      if (ev.otherH) ev.hours.forEach(h => H.add(h));
+      if (ev.otherM) ev.mins.forEach(m => M.add(m));
+      H.forEach(h => M.forEach(m => out.push(new Date(day.getFullYear(), day.getMonth(), day.getDate(), h, m, ss))));
+      return out;
+    }
+    function evDue(ev, now) {
+      const tol = (ev.tol || 10) * 1000, st = evStartDT(ev);
+      if (ev.useExp && now > evExpDT(ev)) return null;
+      if (ev.mode === 'every') {
+        const step = Math.max(1, ev.every) * 60000; if (now < st) return null;
+        const c = new Date(st.getTime() + Math.floor((now - st) / step) * step);
+        return now - c <= tol && evDayOk(ev, c) ? String(c.getTime()) : null;
+      }
+      const d0 = new Date(now.getFullYear(), now.getMonth(), now.getDate()); if (!evDayOk(ev, d0)) return null;
+      for (const c of evDayTimes(ev, d0)) { const d = now - c; if (d >= 0 && d <= tol && c >= st) return String(c.getTime()); }
+      return null;
+    }
+    function evNext(ev) {
+      if (!ev.enabled) return null;
+      const now = new Date(), st = evStartDT(ev); let best = null;
+      if (ev.mode === 'every') {
+        const step = Math.max(1, ev.every) * 60000; let k = Math.max(0, Math.ceil((now - st) / step));
+        for (let i = 0; i < 20000; i++, k++) { const c = new Date(st.getTime() + k * step); if (c - now > 7 * 864e5) break; if (evDayOk(ev, c)) { best = c; break; } }
+      } else for (let o = 0; o < 8 && !best; o++) {
+        const d0 = new Date(now.getFullYear(), now.getMonth(), now.getDate() + o); if (!evDayOk(ev, d0)) continue;
+        const l = evDayTimes(ev, d0).filter(c => c >= now && c >= st).sort((a, b) => a - b); if (l.length) best = l[0];
+      }
+      return best && (!ev.useExp || best <= evExpDT(ev)) ? best : null;
+    }
+    function evTick() {
+      const now = new Date();
+      ['comercial', 'vinheta'].forEach(k => {
+        evAll[k] = evAll[k].filter(ev => {
+          if (ev.useExp && ev.expDel && now > evExpDT(ev)) { evSrc.delete(ev.id); evDbOp('readwrite', s => s.delete(ev.id)); evSave(); return false; }
+          return true;
+        });
+        evAll[k].forEach(ev => { if (!ev.enabled) return; const key = evDue(ev, now); if (key && ev.lastFired !== key) { ev.lastFired = key; evSave(); evFire(ev); } });
+      });
+      evWaitTick();
+      if (now.getSeconds() % 5 === 0 && !evEl('evModal').classList.contains('hidden') && !evEl('evListView').classList.contains('hidden')) evRenderList();
+    }
+
+    /* ---------- .EVT ---------- */
+    const EVT_F = [['Ativo', 'enabled', 'b'], ['InicioData', 'startDate', 's'], ['InicioHora', 'startTime', 's'], ['Imediato', 'immediate', 'b'], ['Tolerancia', 'tol', 'i'],
+      ['UsarExpiracao', 'useExp', 'b'], ['ExpiraData', 'expDate', 's'], ['ExpiraHora', 'expTime', 's'], ['ExcluirAoExpirar', 'expDel', 'b'],
+      ['FiltrarDias', 'weekOn', 'b'], ['Dias', 'days', 'bl'], ['TipoEvento', 'type', 's'], ['Arquivo', 'srcName', 's'], ['SemRepetir', 'noRepeat', 'b'],
+      ['Ordem', 'order', 'i'], ['Prioridade', 'prio', 's'], ['UsarEsperaMaxima', 'useWait', 'b'], ['EsperaMaxima', 'wait', 's'], ['AcaoAposEspera', 'waitAct', 's'],
+      ['Modo', 'mode', 's'], ['OutrosHorarios', 'otherH', 'b'], ['Horarios', 'hours', 'il'], ['OutrosMinutos', 'otherM', 'b'], ['Minutos', 'mins', 'il'], ['ACadaMinutos', 'every', 'i'],
+      ['UsarNome', 'useName', 'b'], ['Nome', 'name', 's'], ['BloquearControles', 'lock', 'b'], ['SobrePorNoAr', 'over', 'b'], ['FadeLocucao', 'fade', 'b'], ['EsperarFade', 'waitFade', 'b'], ['Volume', 'vol', 'i'], ['DuracaoStreamMin', 'streamMin', 'i']];
+    function evtSerialize(kind, list) {
+      let o = `[StudioON-EVT]\r\nVersao=1\r\nTipo=${kind}\r\nTotal=${list.length}\r\n`;
+      list.forEach((ev, n) => {
+        o += `\r\n[Evento${n + 1}]\r\n`;
+        EVT_F.forEach(([k, p, t]) => {
+          const v = ev[p];
+          o += `${k}=${t === 'b' ? (v ? 1 : 0) : t === 'bl' ? v.map(x => x ? 1 : 0).join(',') : t === 'il' ? v.join(',') : String(v == null ? '' : v).replace(/[\r\n]+/g, ' ')}\r\n`;
+        });
+      });
+      return o;
+    }
+    function evtParse(txt, kind) {
+      const evs = []; let cur = null;
+      txt.split(/\r?\n/).forEach(line => {
+        line = line.trim();
+        if (/^\[Evento\d+\]$/i.test(line)) { cur = evNew(kind); evs.push(cur); return; }
+        const i = line.indexOf('='); if (!cur || i < 1) return;
+        const f = EVT_F.find(x => x[0] === line.slice(0, i)); if (!f) return;
+        const v = line.slice(i + 1), t = f[2];
+        cur[f[1]] = t === 'b' ? v === '1' : t === 'i' ? (parseInt(v, 10) || 0) : t === 'bl' ? v.split(',').map(x => x === '1') : t === 'il' ? v.split(',').filter(x => x !== '').map(Number) : v;
+      });
+      evs.forEach(e => { if (e.days.length !== 7) e.days = [true, true, true, true, true, true, true]; e.lastFired = ''; });
+      return evs;
+    }
+    function evDownload(name, text) {
+      const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: 'application/octet-stream' })); a.download = name;
+      document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+    }
+    function evSaveAll() {
+      const l = evAll[evKind]; if (!l.length) { showToast('Nenhum agendamento para salvar.'); return; }
+      evDownload(`StudioON_${EV_KINDS[evKind].label}_${todayStr()}.EVT`, evtSerialize(evKind, l)); showToast(`💾 ${l.length} agendamento(s) salvos em .EVT`);
+    }
+    function evSaveOne(id) {
+      const ev = evAll[evKind].find(x => x.id === id); if (!ev) return;
+      evDownload(`StudioON_${EV_KINDS[evKind].cat}_${(ev.srcName || 'evento').replace(/\.[^.]+$/, '').replace(/[^\w\-]+/g, '_')}.EVT`, evtSerialize(evKind, [ev])); showToast('💾 Agendamento salvo em .EVT');
+    }
+    function evImport(e) {
+      const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+      const r = new FileReader();
+      r.onload = () => {
+        const evs = evtParse(String(r.result), evKind);
+        if (!evs.length) { showToast('Arquivo .EVT inválido ou vazio.'); return; }
+        evAll[evKind].push(...evs); evSave(); evRenderList(); showToast(`📂 ${evs.length} agendamento(s) carregados de ${f.name}`);
+      };
+      r.readAsText(f);
+    }
+
+    /* ---------- interface ---------- */
+    function evInit() {
+      evEl('evHours').innerHTML = Array.from({ length: 24 }, (_, h) => `<label class="ev-lbl"><input type="checkbox" class="evH" value="${h}">${pad2(h)}</label>`).join('');
+      evEl('evDays').innerHTML = EV_DAYS.map((d, i) => `<label class="ev-lbl"><input type="checkbox" class="evD" value="${i}">${d}</label>`).join('');
+      evEl('evType').innerHTML = '<option value="file">Faixa de Áudio</option><option value="folder">Pasta de Áudio (sorteio)</option><option value="time">Locução de Hora</option><option value="temp">Locução de Temperatura</option><option value="timetemp">Locução de Hora e Temperatura</option><option value="stream">Streaming da Internet</option><option value="marker">Marcador de intervalo (sem áudio)</option>';
+      evEl('evEditView').addEventListener('change', e => {
+        const t = e.target;
+        if (t.id === 'evWeekAll') document.querySelectorAll('.evD').forEach(c => c.checked = t.checked);
+        if (t.id === 'evHAll') document.querySelectorAll('.evH').forEach(c => c.checked = t.checked);
+        evUpdateDisabled();
+      });
+      evLoad(); evLoadHandles(); setInterval(evTick, 1000);
+    }
+    function evTog(id) { evEl(id).classList.toggle('hidden'); }
+    function evOpen(kind) {
+      evKind = kind; evEl('evTitle').textContent = (kind === 'comercial' ? '⭐ ' : '⚡ ') + 'Agendador de ' + EV_KINDS[kind].label;
+      evEl('evManagerBtn').classList.toggle('hidden', kind !== 'vinheta'); evEl('evNowBtn').classList.toggle('hidden', kind !== 'comercial');
+      evEl('evModal').classList.remove('hidden'); evEl('evModal').classList.add('flex'); evShow('list');
+    }
+    function evClose() { if (evPrev) { evPrev.pause(); evPrev = null; } evEl('evModal').classList.add('hidden'); evEl('evModal').classList.remove('flex'); }
+    function evShow(v) {
+      evEl('evListView').classList.toggle('hidden', v !== 'list');
+      evEl('evEditView').classList.toggle('hidden', v !== 'edit'); evEl('evEditView').classList.toggle('flex', v === 'edit');
+      if (v === 'list') evRenderList();
+    }
+    function evSummary(ev) {
+      const when = ev.mode === 'every' ? `a cada ${ev.every} min desde ${ev.startTime}` : `${ev.startTime.slice(0, 5)}${ev.otherH && ev.hours.length ? ' + h: ' + ev.hours.map(pad2).join(',') : ''}${ev.otherM && ev.mins.length ? ' min: ' + ev.mins.join(',') : ''}`;
+      const days = !ev.weekOn || ev.days.every(Boolean) ? 'todos os dias' : EV_DAYS.filter((_, i) => ev.days[i]).join(' ') || '—';
+      return `${when} • ${days}`;
+    }
+    function evRenderList() {
+      const l = evAll[evKind];
+      evEl('evListBox').innerHTML = l.length ? l.map(ev => {
+        const n = evNext(ev), src = evSrc.get(ev.id), lock = src && src.handle && ev._perm === false;
+        const tname = ev.type === 'marker' ? '— marcador —' : ev.srcName || '(sem arquivo)';
+        return `<div class="ev-row"><input type="checkbox" ${ev.enabled ? 'checked' : ''} onchange="evToggle('${ev.id}',this.checked)" title="Ativar/desativar">
+          <div class="truncate"><b>${escapeHtml(ev.useName && ev.name ? ev.name : tname)}</b><div class="text-[10px] text-[#9aa393]">${EV_TYPE_LABEL[ev.type] || '🎵 faixa'} ${ev.prio === 'high' ? '• prioridade alta' : ''} ${ev.over ? '• sobre o ar' : ''}</div></div>
+          <div class="text-[10px] text-[#cfd6c8]">${escapeHtml(evSummary(ev))}</div>
+          <div class="font-mono text-[#00ff2a]">${n ? fmtDT(n) : '—'}</div>
+          <div class="text-[10px] text-[#9aa393]">${ev.useExp ? 'expira ' + ev.expDate.split('-').reverse().join('/') : 'sem expiração'}</div>
+          <div class="flex gap-1">${lock ? `<button class="ev-btn" onclick="evRegrant('${ev.id}')" title="Reativar acesso">🔒</button>` : ''}
+            <button class="ev-btn" onclick="evFire(evAll[evKind].find(x=>x.id==='${ev.id}'))" title="Disparar agora">▶</button>
+            <button class="ev-btn" onclick="evEdit('${ev.id}')" title="Editar">✎</button>
+            <button class="ev-btn" onclick="evDup('${ev.id}')" title="Duplicar">⧉</button>
+            <button class="ev-btn" onclick="evDel('${ev.id}')" title="Excluir">🗑</button>
+            <button class="btn-evt px-2 py-0.5 text-[10px]" onclick="evSaveOne('${ev.id}')" title="Salvar este agendamento em .EVT">💾 .EVT</button></div></div>`;
+      }).join('') : '<div class="text-center text-[#9aa393] p-8">Nenhum agendamento. Clique em "➕ Novo agendamento" ou abra um arquivo .EVT.</div>';
+    }
+    async function evRegrant(id) { const s = evSrc.get(id), ev = evAll[evKind].find(x => x.id === id); if (s && s.handle && await evHasPerm(s.handle, true)) { ev._perm = true; showToast('🔓 Acesso reativado.'); evRenderList(); } }
+    function evToggle(id, on) { const ev = evAll[evKind].find(x => x.id === id); if (ev) { ev.enabled = on; evSave(); evRenderList(); } }
+    function evDel(id) { evAll[evKind] = evAll[evKind].filter(x => x.id !== id); evSrc.delete(id); evDbOp('readwrite', s => s.delete(id)); evSave(); evRenderList(); }
+    function evDup(id) {
+      const ev = evAll[evKind].find(x => x.id === id); if (!ev) return;
+      const c = JSON.parse(JSON.stringify(ev)); c.id = evNew(evKind).id; c.lastFired = ''; evAll[evKind].push(c);
+      const s = evSrc.get(id); if (s) { evSrc.set(c.id, s); if (s.handle) evDbOp('readwrite', st => st.put(s.handle, c.id)); }
+      evSave(); evRenderList();
+    }
+    function evSetMode(m) { evDraft.mode = m; evEl('evModeTimes').classList.toggle('on', m === 'times'); evEl('evModeEvery').classList.toggle('on', m === 'every'); evEl('evTimesBox').classList.toggle('hidden', m !== 'times'); evEl('evEveryBox').classList.toggle('hidden', m !== 'every'); }
+    function evEdit(id) {
+      const ev = id ? JSON.parse(JSON.stringify(evAll[evKind].find(x => x.id === id))) : evNew(evKind); evDraft = ev; evDraftSrc = id ? evSrc.get(id) || null : null;
+      evEl('evType').querySelector('option[value=marker]').hidden = evKind !== 'comercial';
+      evEl('evStartDate').value = ev.startDate; evEl('evStartTime').value = ev.startTime; evEl('evImmediate').checked = ev.immediate; evEl('evTol').value = ev.tol;
+      evEl('evUseExp').checked = ev.useExp; evEl('evExpDate').value = ev.expDate; evEl('evExpTime').value = ev.expTime; evEl('evExpDel').checked = ev.expDel;
+      evEl('evWeekOn').checked = ev.weekOn; evEl('evWeekAll').checked = ev.days.every(Boolean); document.querySelectorAll('.evD').forEach(c => c.checked = !!ev.days[+c.value]);
+      evEl('evType').value = ev.type; evEl('evSrcName').value = ev.srcName; evEl('evNoRepeat').checked = ev.noRepeat; evEl('evPreBtn').disabled = !ev.srcName && ev.type !== 'marker';
+      evEl('evOrder').value = ev.order; evEl('evPrioHigh').checked = ev.prio === 'high'; evEl('evPrioLow').checked = ev.prio !== 'high';
+      evEl('evUseWait').checked = ev.useWait; evEl('evWait').value = ev.wait; evEl('evWaitAct').value = ev.waitAct;
+      evEl('evOtherH').checked = ev.otherH; document.querySelectorAll('.evH').forEach(c => c.checked = ev.hours.includes(+c.value)); evEl('evHAll').checked = ev.hours.length === 24;
+      evEl('evOtherM').checked = ev.otherM; evEl('evMinTxt').value = ev.mins.join(', '); evEl('evEvery').value = ev.every;
+      evEl('evUseName').checked = ev.useName; evEl('evName').value = ev.name; evEl('evLock').checked = ev.lock; evEl('evOver').checked = ev.over; evEl('evFade').checked = ev.fade; evEl('evWaitFade').checked = ev.waitFade; evEl('evVol').value = ev.vol; evEl('evStreamMin').value = ev.streamMin || 0;
+      evSetMode(ev.mode); evTypeChanged(true); evUpdateDisabled(); evShow('edit');
+    }
+    const EV_TYPE_LABEL = { file: '🎵 faixa', folder: '📁 sorteio da pasta', time: '🕒 locução de hora', temp: '🌡️ locução de temperatura', timetemp: '🕒🌡️ hora e temperatura', stream: '🌐 streaming da internet', marker: '⏱ marcador' };
+    const EV_TYPE_SRCNAME = { time: 'Locução de Hora', temp: 'Locução de Temperatura', timetemp: 'Locução de Hora e Temperatura' };
+    function evTypeChanged(keep) {
+      const t = evEl('evType').value, isSrc = t === 'file' || t === 'folder', isStream = t === 'stream', isAnn = !!EV_TYPE_SRCNAME[t];
+      evEl('evSrcRow').classList.toggle('hidden', !(isSrc || isStream)); evEl('evGearBox').classList.toggle('hidden', t !== 'folder');
+      evEl('evSrcName').readOnly = !isStream;
+      evEl('evPickBtn').classList.toggle('hidden', isStream); evEl('evGearBtn').classList.toggle('hidden', isStream);
+      evEl('evStreamBox').classList.toggle('hidden', !isStream);
+      const hint = evEl('evTypeHint');
+      hint.classList.toggle('hidden', !(isAnn || isStream));
+      hint.textContent = isStream ? 'Cole o endereço do stream (http:// ou https://). Se "Reproduzir sobre o que está no ar" estiver desmarcado, entra na fila como uma faixa. Streams de outros sites precisam permitir acesso (CORS) para aparecer no medidor.'
+        : isAnn ? 'Usa as pastas de Hora Certa e Temperatura indicadas em "🕒 Hora / Temp." (tela principal). Os arquivos precisam ser carregados nesta sessão.' : '';
+      if (!keep) {
+        evDraftSrc = null;
+        evDraft.srcName = isAnn ? EV_TYPE_SRCNAME[t] : '';
+        evEl('evSrcName').value = evDraft.srcName;
+        evEl('evPreBtn').disabled = !(t === 'marker' || isAnn);
+      }
+      evEl('evSrcName').placeholder = isStream ? 'https://servidor:porta/stream' : t === 'folder' ? 'Nenhuma pasta selecionada' : 'Nenhum arquivo selecionado';
+    }
+    function evUpdateDisabled() {
+      const on = id => evEl(id).checked, dis = (ids, d) => ids.forEach(i => evEl(i).disabled = d);
+      dis(['evStartDate', 'evStartTime'], on('evImmediate')); dis(['evExpDate', 'evExpTime', 'evExpDel'], !on('evUseExp'));
+      dis(['evWeekAll'], !on('evWeekOn')); document.querySelectorAll('.evD').forEach(c => c.disabled = !on('evWeekOn'));
+      dis(['evHAll'], !on('evOtherH')); document.querySelectorAll('.evH').forEach(c => c.disabled = !on('evOtherH'));
+      dis(['evMinBtn'], !on('evOtherM')); dis(['evWait', 'evWaitAct'], !on('evUseWait')); dis(['evName'], !on('evUseName')); dis(['evFade', 'evWaitFade'], !on('evOver'));
+    }
+    function evPickMins() {
+      const inp = evEl('evMinTxt');
+      inp.removeAttribute('readonly');
+      inp.focus(); inp.select();
+      showToast('Digite os minutos extras (0–59) separados por vírgula. Ex.: 15, 30, 45');
+      inp.onblur = function () {
+        const v = inp.value;
+        inp.value = [...new Set(v.split(/[,; ]+/).map(Number).filter(n => Number.isInteger(n) && n >= 0 && n <= 59))].sort((a, b) => a - b).join(', ');
+        inp.setAttribute('readonly', '');
+        inp.onblur = null;
+      };
+    }
+    async function evPickSrc() {
+      const folder = evEl('evType').value === 'folder';
+      try {
+        if (folder && window.showDirectoryPicker) { const h = await showDirectoryPicker({ mode: 'read' }); evDraftSrc = { handle: h }; evDraft.srcName = h.name; }
+        else if (!folder && window.showOpenFilePicker) { const [h] = await showOpenFilePicker({ types: [{ description: 'Áudio', accept: { 'audio/*': ['.mp3', '.wav', '.ogg', '.m4a', '.aac', '.flac', '.opus', '.wma'] } }] }); evDraftSrc = { handle: h }; evDraft.srcName = h.name; }
+        else { evEl(folder ? 'evFolderInput' : 'evFileInput').click(); return; }
+      } catch (e) { if (e && e.name === 'AbortError') return; evEl(folder ? 'evFolderInput' : 'evFileInput').click(); return; }
+      evEl('evSrcName').value = evDraft.srcName; evEl('evPreBtn').disabled = false;
+    }
+    function evSrcInput(e, folder) {
+      const fs = Array.from(e.target.files || []).filter(isAudioFile); e.target.value = ''; if (!fs.length) return;
+      if (folder) { evDraftSrc = { files: fs }; evDraft.srcName = (fs[0].webkitRelativePath || '').split('/')[0] || 'Pasta'; } else { evDraftSrc = { file: fs[0] }; evDraft.srcName = fs[0].name; }
+      evEl('evSrcName').value = evDraft.srcName; evEl('evPreBtn').disabled = false;
+    }
+    async function evPreview() {
+      const btn = evEl('evPreBtn');
+      if (evPrev) { evPrev.pause(); evPrev = null; btn.textContent = 'Pré-Escuta'; return; }
+      const pt = evEl('evType').value;
+      if (pt === 'marker') { showToast('Marcador não tem áudio para pré-escuta.'); return; }
+      if (pt === 'stream' || EV_TYPE_SRCNAME[pt]) {
+        let urls = [];
+        if (pt === 'stream') { const u = evEl('evSrcName').value.trim(); if (!/^https?:\/\//i.test(u)) { showToast('Informe o endereço do streaming.'); return; } urls = [u]; }
+        else { const it = evAnnounceItems({ type: pt }); if (!it) return; if (it.some(x => x.timeAnnounce)) { speakText(timeSpeechText(new Date())); return; } urls = it.map(x => x.url); }
+        let k = 0; const vol = Math.min(1, masterVolume * evEl('evVol').value / 100);
+        const next = () => { if (k >= urls.length) { evPrev = null; btn.textContent = 'Pré-Escuta'; return; } const a = new Audio(urls[k++]); a.volume = vol; a.onended = next; a.onerror = () => { evPrev = null; btn.textContent = 'Pré-Escuta'; showToast('⚠ Não foi possível tocar este áudio.'); }; evPrev = a; a.play().catch(() => {}); };
+        btn.textContent = '■ Parar'; next(); return;
+      }
+      evSrc.set('__draft', evDraftSrc);
+      const list = await evCandidates({ id: '__draft', type: evEl('evType').value, srcName: evDraft.srcName });
+      if (!list.length) { showToast('Escolha um arquivo ou pasta primeiro.'); return; }
+      const c = list[Math.floor(Math.random() * list.length)];
+      evPrev = new Audio(URL.createObjectURL(await c.get())); evPrev.volume = Math.min(1, masterVolume * evEl('evVol').value / 100);
+      evPrev.onended = () => { evPrev = null; btn.textContent = 'Pré-Escuta'; }; evPrev.play().catch(() => {}); btn.textContent = '■ Parar';
+    }
+    async function evConfirm() {
+      const ev = Object.assign({}, evDraft), v = id => evEl(id).value, c = id => evEl(id).checked;
+      Object.assign(ev, { startDate: v('evStartDate') || todayStr(), startTime: v('evStartTime') || '00:00:00', immediate: c('evImmediate'), tol: Math.max(1, +v('evTol') || 10),
+        useExp: c('evUseExp'), expDate: v('evExpDate') || todayStr(), expTime: v('evExpTime') || '00:00:00', expDel: c('evExpDel'), weekOn: c('evWeekOn'),
+        days: Array.from(document.querySelectorAll('.evD')).map(x => x.checked), type: v('evType'), noRepeat: c('evNoRepeat'), order: +v('evOrder') || 0,
+        prio: c('evPrioHigh') ? 'high' : 'low', useWait: c('evUseWait'), wait: v('evWait') || '00:00:00', waitAct: v('evWaitAct'),
+        otherH: c('evOtherH'), hours: Array.from(document.querySelectorAll('.evH')).filter(x => x.checked).map(x => +x.value),
+        otherM: c('evOtherM'), mins: v('evMinTxt').split(',').map(s => parseInt(s, 10)).filter(n => !isNaN(n)), every: Math.max(1, +v('evEvery') || 1),
+        useName: c('evUseName'), name: v('evName'), lock: c('evLock'), over: c('evOver'), fade: c('evFade'), waitFade: c('evWaitFade'), vol: +v('evVol') });
+      ev.streamMin = Math.max(0, +v('evStreamMin') || 0);
+      if (ev.type === 'stream') {
+        ev.srcName = v('evSrcName').trim();
+        if (!/^https?:\/\/\S+$/i.test(ev.srcName)) { showToast('Informe o endereço do streaming (http:// ou https://).'); return; }
+      } else if (EV_TYPE_SRCNAME[ev.type]) ev.srcName = EV_TYPE_SRCNAME[ev.type];
+      if (ev.type !== 'marker' && !ev.srcName) { showToast('Selecione o arquivo ou a pasta do evento.'); return; }
+      if (ev.immediate) { const n = new Date(); ev.startDate = todayStr(n); ev.startTime = timeStr(n); ev.lastFired = 'imm'; }
+      const l = evAll[evKind], i = l.findIndex(x => x.id === ev.id); if (i >= 0) l[i] = ev; else l.push(ev);
+      if (evDraftSrc) { evSrc.set(ev.id, evDraftSrc); if (evDraftSrc.handle) evDbOp('readwrite', s => s.put(evDraftSrc.handle, ev.id)); }
+      evSave(); evShow('list'); showToast('✔ Agendamento salvo.');
+      if (ev.immediate) evFire(ev);
+    }
+    function openEventScheduler(kind) { evOpen(kind); }
+
+    /* ==================== GRAVADOR DE CENSURA ==================== */
+    function initCensorRecorder() {
+      censorSeconds = 0;
+      if (censorTimerInterval) clearInterval(censorTimerInterval);
+      censorTimerInterval = setInterval(() => {
+        if (isCensorRecording) {
+          censorSeconds++;
+          const hh = String(Math.floor(censorSeconds / 3600)).padStart(2, '0');
+          const mm = String(Math.floor((censorSeconds % 3600) / 60)).padStart(2, '0');
+          const ss = String(censorSeconds % 60).padStart(2, '0');
+          const disp = document.getElementById('censorTimerDisplay');
+          if (disp) disp.textContent = `${hh}:${mm}:${ss}`;
+        }
+      }, 1000);
+    }
+
+
+    /* ---------- Gravação de áudio + pasta de destino ---------- */
+    let censorFolderHandle = null, censorMediaRec = null, censorChunks = [], censorDest = null;
+
+    function censorDbOpen() {
+      return new Promise((res, rej) => {
+        const r = indexedDB.open('studioon-recorder', 1);
+        r.onupgradeneeded = () => r.result.createObjectStore('kv');
+        r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+      });
+    }
+    async function censorDbSet(k, v) {
+      try { const db = await censorDbOpen(); await new Promise((res, rej) => { const tx = db.transaction('kv', 'readwrite'); tx.objectStore('kv').put(v, k); tx.oncomplete = res; tx.onerror = () => rej(tx.error); }); } catch (e) {}
+    }
+    async function censorDbGet(k) {
+      try { const db = await censorDbOpen(); return await new Promise((res, rej) => { const rq = db.transaction('kv').objectStore('kv').get(k); rq.onsuccess = () => res(rq.result); rq.onerror = () => rej(rq.error); }); } catch (e) { return null; }
+    }
+    function censorFolderUpdateLabel() {
+      const el = document.getElementById('censorFolderLabel');
+      if (el) el.textContent = 'Pasta: ' + (censorFolderHandle ? censorFolderHandle.name : 'Downloads do navegador');
+    }
+    async function restoreCensorFolder() {
+      const h = await censorDbGet('folder');
+      if (h) { censorFolderHandle = h; censorFolderUpdateLabel(); }
+    }
+    async function chooseCensorFolder() {
+      if (!window.showDirectoryPicker) { showToast('Seu navegador não permite escolher pasta (use Chrome/Edge). Os áudios irão para Downloads.'); return; }
+      try {
+        const h = await window.showDirectoryPicker({ id: 'studioon-rec', mode: 'readwrite' });
+        censorFolderHandle = h; await censorDbSet('folder', h); censorFolderUpdateLabel();
+        showToast('Pasta de gravação: ' + h.name);
+      } catch (e) { /* cancelado */ }
+    }
+    async function saveCensorAudio(blob, ext) {
+      const d = new Date(), z = n => String(n).padStart(2, '0');
+      const name = `GravadorCensura_${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}_${z(d.getHours())}-${z(d.getMinutes())}-${z(d.getSeconds())}.${ext}`;
+      if (censorFolderHandle) {
+        try {
+          let ok = (await censorFolderHandle.queryPermission({ mode: 'readwrite' })) === 'granted';
+          if (!ok) ok = (await censorFolderHandle.requestPermission({ mode: 'readwrite' })) === 'granted';
+          if (ok) {
+            const fh = await censorFolderHandle.getFileHandle(name, { create: true });
+            const w = await fh.createWritable(); await w.write(blob); await w.close();
+            showToast(`💾 Salvo em ${censorFolderHandle.name}/${name}`); return;
+          }
+        } catch (e) { /* cai para download */ }
+      }
+      const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
+      document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+      showToast('💾 Áudio salvo em Downloads: ' + name);
+    }
+    function toggleCensorAudioRecording() {
+      const btn = document.getElementById('btnCensorRec');
+      if (censorMediaRec && censorMediaRec.state !== 'inactive') { censorMediaRec.stop(); return; }
+      try {
+        ensureAudioContext();
+        if (!audioCtx || !masterGainNode || typeof MediaRecorder === 'undefined') { showToast('Gravação de áudio não suportada neste navegador.'); return; }
+        censorDest = audioCtx.createMediaStreamDestination();
+        masterGainNode.connect(censorDest);
+        const mime = ['audio/webm;codecs=opus', 'audio/webm', 'audio/ogg;codecs=opus', 'audio/mp4'].find(m => MediaRecorder.isTypeSupported(m)) || '';
+        censorMediaRec = new MediaRecorder(censorDest.stream, mime ? { mimeType: mime } : undefined);
+        censorChunks = [];
+        censorMediaRec.ondataavailable = e => { if (e.data && e.data.size) censorChunks.push(e.data); };
+        censorMediaRec.onstop = async () => {
+          try { masterGainNode.disconnect(censorDest); } catch (e) {}
+          const type = censorMediaRec.mimeType || mime || 'audio/webm';
+          const ext = type.includes('mp4') ? 'm4a' : type.includes('ogg') ? 'ogg' : 'webm';
+          const blob = new Blob(censorChunks, { type });
+          censorChunks = [];
+          if (btn) { btn.textContent = '● Gravar'; btn.className = 'btn-silver rounded-[2px] text-[9px] font-bold py-0.5 cursor-pointer'; }
+          if (blob.size) await saveCensorAudio(blob, ext);
+        };
+        censorMediaRec.start(1000);
+        if (btn) { btn.textContent = '■ Parar'; btn.className = 'btn-stop-red rounded-[2px] text-[9px] font-bold py-0.5 cursor-pointer'; }
+        showToast('Gravador de Censura: gravando áudio...');
+      } catch (e) { showToast('Não foi possível iniciar a gravação.'); }
+    }
+
+    function dumpCensorBuffer() {
+      censorSeconds = 0;
+      showToast('Gravador de Censura: Buffer de atraso descarregado.');
+    }
+
+    function toggleCensorMute() {
+      isCensorRecording = !isCensorRecording;
+      const btn = document.getElementById('btnCensorMute');
+      const led = document.getElementById('censorStatusLed');
+      if (isCensorRecording) {
+        btn.className = 'btn-stop-red rounded-[2px] text-[9px] font-bold py-0.5 cursor-pointer';
+        if (led) led.className = 'w-2.5 h-2.5 rounded-full bg-red-600 animate-pulse';
+        showToast('Gravador de Censura: Gravando e filtrando normalmente.');
+      } else {
+        btn.className = 'btn-jazler-green rounded-[2px] text-[9px] font-bold py-0.5 cursor-pointer';
+        if (led) led.className = 'w-2.5 h-2.5 rounded-full bg-green-500';
+        showToast('Gravador de Censura: Mute/Bip ativado para limpeza de áudio.');
+      }
+    }
+
+
+    /* ==================== PRÓXIMOS EVENTOS ==================== */
+    function renderUpcomingEvents() {
+      const box = document.getElementById('upcomingEventsContainer'); if (!box) return;
+      const row = (dot, left, title, right, sub) => `<div class="playlist-slot-card flex items-center rounded-[2px] min-h-[30px] px-2 justify-between text-[11px] gap-2 shrink-0">
+        <div class="flex items-center gap-1.5 truncate"><span class="w-3 h-3 rounded-full inline-block shrink-0" style="background:${dot}"></span>
+          <div class="truncate"><span class="font-bold text-white truncate">${left ? '<span class="text-[#ffd84d] font-mono">' + left + '</span> — ' : ''}${escapeHtml(title)}</span>${sub ? '<div class="text-[9px] text-[#b9c0b0] leading-none">' + sub + '</div>' : ''}</div></div>
+        <span class="text-[#00ff2a] font-mono shrink-0">${right}</span></div>`;
+      const dotOf = c => c === 'Comercial' ? '#d98a00' : '#1b6ca8';
+      const out = [];
+      /* 1) já na fila: tocam logo após a música atual */
+      let n = 0;
+      playlistQueue.forEach((t, i) => {
+        if (!t || !(t.evPrio || t.category === 'Comercial' || t.category === 'Vinheta')) return;
+        n++;
+        out.push(row(dotOf(t.category), '', t.title || t.category, formatSecondsMMSS(t.duration || 0) + '"', `${t.category} • na fila, posição ${i + 1}${i === 0 ? ' — entra após a música atual' : ''}`));
+      });
+      /* 2) agendados que ainda vão entrar na fila */
+      const now = new Date(), sched = [];
+      ['comercial', 'vinheta'].forEach(k => (evAll[k] || []).forEach(ev => { if (!ev.enabled) return; const t = evNext(ev); if (t) sched.push({ ev, t }); }));
+      sched.sort((x, y) => x.t - y.t);
+      sched.slice(0, 12).forEach(({ ev, t }) => {
+        const K = EV_KINDS[ev.kind], same = t.toDateString() === now.toDateString();
+        const hhmm = `${same ? '' : pad2(t.getDate()) + '/' + pad2(t.getMonth() + 1) + ' '}${pad2(t.getHours())}:${pad2(t.getMinutes())}`;
+        const diff = Math.max(0, Math.round((t - now) / 1000));
+        const cd = diff >= 3600 ? `${Math.floor(diff / 3600)}h${pad2(Math.floor(diff % 3600 / 60))}` : `${pad2(Math.floor(diff / 60))}:${pad2(diff % 60)}`;
+        const name = ev.useName && ev.name ? ev.name : ev.type === 'marker' ? 'Intervalo comercial' : (ev.srcName || K.cat);
+        const lab = (typeof EV_TYPE_LABEL !== 'undefined' && EV_TYPE_LABEL[ev.type]) || '';
+        out.push(row(dotOf(K.cat), hhmm, name, 'em ' + cd, `${K.cat} • ${lab}${ev.over ? ' • sobre a música' : ' • entra após a música'}`));
+      });
+      box.innerHTML = out.length ? out.join('') : '<div class="text-[#bbb] text-[11px] p-1">Nenhum evento programado. Use Comerciais / Vinheta para agendar.</div>';
+    }
+    setInterval(() => { try { renderUpcomingEvents(); } catch (e) {} }, 1000);
+
+
+    /* ==================== HISTÓRICO DE EXECUÇÕES E RELATÓRIOS ==================== */
+    const PLAYLOG_KEY = 'studioon.playlog.v1';
+    let playLog = (() => { try { const a = JSON.parse(localStorage.getItem(PLAYLOG_KEY) || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } })();
+    let playLogLast = null;
+    function playLogSave() { try { if (playLog.length > 30000) playLog = playLog.slice(-30000); localStorage.setItem(PLAYLOG_KEY, JSON.stringify(playLog)); } catch (e) {} }
+    /* tipo: musica | comercial | vinheta | locucao | streaming */
+    function plKind(t) {
+      if (t.timeAnnounce || t.category === 'Hora Certa' || /^(time|temp|timetemp)$/.test(t.evType || '')) return 'locucao';
+      if (t.isStream || t.evType === 'stream') return 'streaming';
+      if (t.category === 'Comercial') return 'comercial';
+      if (t.category === 'Vinheta' || t.isJingle || t.evPrio) return 'vinheta';
+      return 'musica';
+    }
+    function logPlay(t) {
+      if (!t) return null;
+      const e = { id: t.id, ts: Date.now(), kind: plKind(t), artist: t.artist || '', title: t.title || '', dur: Math.round(t.duration || 0) };
+      playLog.push(e); playLogSave(); updatePlayLogInfo();
+      return e;
+    }
+    function updatePlayLogInfo() { const el = document.getElementById('playLogInfo'); if (el) el.textContent = `Histórico: ${playLog.length} execuções registradas`; }
+    function clearPlayLog() {
+      if (!playLog.length) { showToast('O histórico já está vazio.'); return; }
+      const m = document.getElementById('clearHistoryConfirmModal');
+      if (m) { m.classList.remove('hidden'); m.classList.add('flex'); return; }
+      playLog = []; playLogSave(); updatePlayLogInfo(); showToast('Histórico apagado.');
+    }
+    function closeClearHistoryConfirm() { const m = document.getElementById('clearHistoryConfirmModal'); if (m) { m.classList.add('hidden'); m.classList.remove('flex'); } }
+    function confirmClearHistoryAction() { playLog = []; playLogSave(); updatePlayLogInfo(); closeClearHistoryConfirm(); showToast('Histórico apagado.'); }
+    const rp2 = n => String(n).padStart(2, '0');
+    const dateInputVal = d => `${d.getFullYear()}-${rp2(d.getMonth() + 1)}-${rp2(d.getDate())}`;
+    function reportsInitDates() {
+      const today = dateInputVal(new Date());
+      ['repMusicFrom', 'repMusicTo', 'repCommFrom', 'repCommTo'].forEach(id => { const el = document.getElementById(id); if (el && !el.value) el.value = today; });
+      updatePlayLogInfo();
+    }
+    function repRange(fromId, toId) {
+      const f = document.getElementById(fromId).value, t = document.getElementById(toId).value;
+      if (!f || !t) { showToast('Escolha a data de início e a data de fim.'); return null; }
+      const a = new Date(f + 'T00:00:00'), b = new Date(t + 'T23:59:59.999');
+      if (a > b) { showToast('A data de início é maior que a data de fim.'); return null; }
+      return { a, b, fromTxt: f, toTxt: t, label: `${a.toLocaleDateString('pt-BR')} a ${b.toLocaleDateString('pt-BR')}` };
+    }
+    const repDate = ts => new Date(ts).toLocaleDateString('pt-BR');
+    const repTime = ts => { const d = new Date(ts); return `${rp2(d.getHours())}:${rp2(d.getMinutes())}:${rp2(d.getSeconds())}`; };
+    const repDur = sec => { sec = Math.max(0, Math.round(sec || 0)); const h = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60), s = sec % 60; return (h ? h + ':' + rp2(m) : m) + ':' + rp2(s); };
+    function repSelect(kind, r) { return playLog.filter(e => e.kind === kind && e.ts >= r.a.getTime() && e.ts <= r.b.getTime()).sort((x, y) => x.ts - y.ts); }
+
+    function downloadBlob(blob, name) {
+      const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
+      document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 8000);
+      showToast('💾 Arquivo gerado: ' + name);
+    }
+    const xmlEsc = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' }[c])).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '');
+
+    /* ---- ZIP mínimo (sem compressão) para o DOCX ---- */
+    const CRC_T = (() => { const t = []; for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+    function crc32(u8) { let c = 0xFFFFFFFF; for (let i = 0; i < u8.length; i++) c = CRC_T[(c ^ u8[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; }
+    function zipStore(files) {
+      const enc = new TextEncoder(), parts = [], central = []; let off = 0;
+      const u16 = v => [v & 255, (v >> 8) & 255], u32 = v => [v & 255, (v >> 8) & 255, (v >> 16) & 255, (v >>> 24) & 255];
+      files.forEach(f => {
+        const name = enc.encode(f.name), data = enc.encode(f.data), crc = crc32(data);
+        const local = Uint8Array.from([0x50, 0x4b, 3, 4, 20, 0, 0, 8, 0, 0, 0, 0, 0x21, 0, ...u32(crc), ...u32(data.length), ...u32(data.length), ...u16(name.length), 0, 0]);
+        parts.push(local, name, data);
+        central.push(Uint8Array.from([0x50, 0x4b, 1, 2, 20, 0, 20, 0, 0, 8, 0, 0, 0, 0, 0x21, 0, ...u32(crc), ...u32(data.length), ...u32(data.length), ...u16(name.length), 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, ...u32(off)]), name);
+        off += local.length + name.length + data.length;
+      });
+      const cdSize = central.reduce((a, b) => a + b.length, 0);
+      const end = Uint8Array.from([0x50, 0x4b, 5, 6, 0, 0, 0, 0, ...u16(files.length), ...u16(files.length), ...u32(cdSize), ...u32(off), 0, 0]);
+      return new Blob([...parts, ...central, end], { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' });
+    }
+
+    /* ---- DOCX ---- */
+    function buildDocx(title, intro, sections) {
+      const run = (t, b, sz) => `<w:r><w:rPr>${b ? '<w:b/>' : ''}${sz ? `<w:sz w:val="${sz}"/>` : ''}</w:rPr><w:t xml:space="preserve">${xmlEsc(t)}</w:t></w:r>`;
+      const para = (t, b, sz) => `<w:p><w:pPr><w:spacing w:after="80"/></w:pPr>${run(t, b, sz)}</w:p>`;
+      const cell = (t, w, b, shade) => `<w:tc><w:tcPr><w:tcW w:w="${w}" w:type="dxa"/>${shade ? '<w:shd w:val="clear" w:color="auto" w:fill="D9D9D9"/>' : ''}</w:tcPr><w:p><w:pPr><w:spacing w:after="0"/></w:pPr>${run(t, b, 18)}</w:p></w:tc>`;
+      let body = para(title, true, 32) + intro.map(l => para(l, false, 20)).join('');
+      sections.forEach(sec => {
+        if (sec.heading) body += para(sec.heading, true, 24);
+        const tw = sec.columns.reduce((a, c) => a + c.w, 0), scale = 9900 / tw;
+        const ws = sec.columns.map(c => Math.round(c.w * scale));
+        const bd = ['top', 'left', 'bottom', 'right', 'insideH', 'insideV'].map(k => `<w:${k} w:val="single" w:sz="4" w:space="0" w:color="999999"/>`).join('');
+        body += `<w:tbl><w:tblPr><w:tblW w:w="${ws.reduce((a, b) => a + b, 0)}" w:type="dxa"/><w:tblBorders>${bd}</w:tblBorders><w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid>${ws.map(w => `<w:gridCol w:w="${w}"/>`).join('')}</w:tblGrid>`;
+        body += `<w:tr><w:trPr><w:tblHeader/></w:trPr>${sec.columns.map((c, i) => cell(c.h, ws[i], true, true)).join('')}</w:tr>`;
+        sec.rows.forEach(r => { body += `<w:tr>${r.map((v, i) => cell(v, ws[i], false, false)).join('')}</w:tr>`; });
+        body += '</w:tbl>' + para('', false, 10);
+      });
+      const doc = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${body}<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1000" w:right="1000" w:bottom="1000" w:left="1000" w:header="708" w:footer="708" w:gutter="0"/></w:sectPr></w:body></w:document>`;
+      return zipStore([
+        { name: '[Content_Types].xml', data: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>' },
+        { name: '_rels/.rels', data: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>' },
+        { name: 'word/document.xml', data: doc }
+      ]);
+    }
+
+    /* ---- XLS (planilha XML do Excel) ---- */
+    function buildXls(title, intro, sections) {
+      const cellX = (v, st) => `<Cell${st ? ` ss:StyleID="${st}"` : ''}><Data ss:Type="${typeof v === 'number' ? 'Number' : 'String'}">${xmlEsc(v)}</Data></Cell>`;
+      const sheets = sections.map((sec, i) => {
+        const rows = [`<Row>${cellX(title, 't')}</Row>`, ...(i === 0 ? intro.map(l => `<Row>${cellX(l)}</Row>`) : []), '<Row/>',
+          `<Row>${sec.columns.map(c => cellX(c.h, 'h')).join('')}</Row>`,
+          ...sec.rows.map(r => `<Row>${r.map(v => cellX(v)).join('')}</Row>`)];
+        const cols = sec.columns.map(c => `<Column ss:Width="${Math.round(c.w * 0.75)}"/>`).join('');
+        return `<Worksheet ss:Name="${xmlEsc((sec.sheet || sec.heading || 'Dados').slice(0, 28).replace(/[\\\/\?\*\[\]:]/g, ' '))}"><Table>${cols}${rows.join('')}</Table></Worksheet>`;
+      }).join('');
+      const x = `<?xml version="1.0" encoding="UTF-8"?><?mso-application progid="Excel.Sheet"?><Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet"><Styles><Style ss:ID="h"><Font ss:Bold="1"/><Interior ss:Color="#D9D9D9" ss:Pattern="Solid"/></Style><Style ss:ID="t"><Font ss:Bold="1" ss:Size="14"/></Style></Styles>${sheets}</Workbook>`;
+      return new Blob([x], { type: 'application/vnd.ms-excel' });
+    }
+
+    /* ---- TXT ---- */
+    function buildTxt(title, intro, sections) {
+      const L = [title, '='.repeat(Math.min(80, title.length)), ...intro, ''];
+      sections.forEach(sec => {
+        if (sec.heading) L.push(sec.heading, '-'.repeat(sec.heading.length));
+        const w = sec.columns.map((c, i) => Math.min(48, Math.max(c.h.length, ...sec.rows.map(r => String(r[i]).length))));
+        const line = r => r.map((v, i) => String(v).slice(0, w[i]).padEnd(w[i])).join('  ');
+        L.push(line(sec.columns.map(c => c.h)), w.map(n => '-'.repeat(n)).join('  '), ...sec.rows.map(line), '');
+      });
+      return new Blob(['\ufeff' + L.join('\r\n')], { type: 'text/plain;charset=utf-8' });
+    }
+
+    /* ---- PDF (gerado à mão: Helvetica, A4) ---- */
+    const CP1252 = { '€': 128, '‚': 130, 'ƒ': 131, '„': 132, '…': 133, '†': 134, '‡': 135, 'ˆ': 136, '‰': 137, 'Š': 138, '‹': 139, 'Œ': 140, 'Ž': 142, '‘': 145, '’': 146, '“': 147, '”': 148, '•': 149, '–': 150, '—': 151, '˜': 152, '™': 153, 'š': 154, '›': 155, 'œ': 156, 'ž': 158, 'Ÿ': 159 };
+    function pdfStr(t) {
+      let o = '';
+      for (const ch of String(t == null ? '' : t)) {
+        const c = ch.codePointAt(0); let b;
+        if (c < 32) b = 32; else if (c < 128 || (c >= 160 && c < 256)) b = c; else if (CP1252[ch]) b = CP1252[ch]; else b = 63;
+        o += (b === 40 || b === 41 || b === 92) ? '\\' + String.fromCharCode(b) : String.fromCharCode(b);
+      }
+      return o;
+    }
+    function buildPdf(title, intro, sections) {
+      const W = 595, H = 842, M = 40, FS = 8.5, RH = 15;
+      const pages = []; let cur = null, y = 0;
+      const fit = (t, wpt, fs) => { const max = Math.max(1, Math.floor(wpt / (fs * 0.52))); t = String(t == null ? '' : t); return t.length > max ? t.slice(0, Math.max(1, max - 3)) + '...' : t; };
+      const txt = (x, yy, t, font, fs) => `BT /${font} ${fs} Tf ${x.toFixed(1)} ${yy.toFixed(1)} Td (${pdfStr(t)}) Tj ET\n`;
+      const newPage = () => { cur = ''; pages.push(cur === '' ? { s: '' } : cur); cur = pages[pages.length - 1]; y = H - M; cur.s += txt(M, y - 10, title, 'F2', 13); y -= 28; };
+      newPage();
+      intro.forEach(l => { if (y < M + 30) newPage(); cur.s += txt(M, y - 8, l, 'F1', 9.5); y -= 14; });
+      y -= 6;
+      sections.forEach(sec => {
+        const tw = sec.columns.reduce((a, c) => a + c.w, 0), sc = (W - 2 * M) / tw, cols = sec.columns.map(c => ({ ...c, w: c.w * sc }));
+        const header = () => {
+          if (sec.heading) { cur.s += txt(M, y - 9, sec.heading, 'F2', 10.5); y -= 18; }
+          cur.s += `0.85 g ${M} ${y - RH + 3} ${W - 2 * M} ${RH} re f 0 g\n`;
+          let x = M; cols.forEach(c => { cur.s += txt(x + 3, y - RH + 7, fit(c.h, c.w - 6, FS), 'F2', FS); x += c.w; });
+          y -= RH;
+        };
+        if (y < M + 70) newPage();
+        header();
+        sec.rows.forEach((r, ri) => {
+          if (y - RH < M + 14) { newPage(); header(); }
+          if (ri % 2 === 1) cur.s += `0.95 g ${M} ${y - RH + 3} ${W - 2 * M} ${RH} re f 0 g\n`;
+          let x = M; cols.forEach((c, i) => { cur.s += txt(x + 3, y - RH + 7, fit(r[i], c.w - 6, FS), 'F1', FS); x += c.w; });
+          y -= RH;
+        });
+        cur.s += `0.6 G ${M} ${y + 3} m ${W - M} ${y + 3} l S 0 G\n`;
+        y -= 20;
+      });
+      const n = pages.length;
+      pages.forEach((p, i) => { p.s += txt(W - M - 70, 22, `Página ${i + 1} de ${n}`, 'F1', 8); p.s += txt(M, 22, 'Studio ON 2027', 'F1', 8); });
+      const objs = []; const add = body => { objs.push(body); return objs.length; };
+      add('<< /Type /Catalog /Pages 2 0 R >>');
+      add('PAGES');
+      add('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>');
+      add('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>');
+      const kids = [];
+      pages.forEach(p => {
+        const cid = objs.length + 2;
+        const pid = add(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${W} ${H}] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ${cid} 0 R >>`);
+        kids.push(pid + ' 0 R');
+        add(`<< /Length ${p.s.length} >>\nstream\n${p.s}endstream`);
+      });
+      objs[1] = `<< /Type /Pages /Kids [${kids.join(' ')}] /Count ${n} >>`;
+      let out = '%PDF-1.4\n', offs = [];
+      objs.forEach((b, i) => { offs.push(out.length); out += `${i + 1} 0 obj\n${b}\nendobj\n`; });
+      const xref = out.length;
+      out += `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n` + offs.map(o => String(o).padStart(10, '0') + ' 00000 n \n').join('');
+      out += `trailer\n<< /Size ${objs.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF`;
+      const u8 = new Uint8Array(out.length); for (let i = 0; i < out.length; i++) u8[i] = out.charCodeAt(i) & 255;
+      return new Blob([u8], { type: 'application/pdf' });
+    }
+
+    /* ---- exportações ---- */
+    function exportMusicReport(fmt) {
+      const r = repRange('repMusicFrom', 'repMusicTo'); if (!r) return;
+      const list = repSelect('musica', r);
+      if (!list.length) { showToast('Nenhuma música tocada neste período.'); return; }
+      const total = list.reduce((a, e) => a + (e.dur || 0), 0);
+      const title = 'Relatório de Músicas Tocadas';
+      const intro = [`Período: ${r.label}`, `Gerado em: ${new Date().toLocaleString('pt-BR')}`, `Total de músicas: ${list.length}   |   Tempo total: ${repDur(total)}`];
+      const sections = [{ heading: '', sheet: 'Músicas', columns: [{ h: 'Data', w: 58 }, { h: 'Hora', w: 46 }, { h: 'Artista', w: 170 }, { h: 'Música', w: 195 }, { h: 'Duração', w: 46 }],
+        rows: list.map(e => [repDate(e.ts), repTime(e.ts), e.artist, e.title, repDur(e.dur)]) }];
+      const name = `Musicas_Tocadas_${r.fromTxt}_a_${r.toTxt}`;
+      if (fmt === 'txt') downloadBlob(buildTxt(title, intro, sections), name + '.txt');
+      else if (fmt === 'pdf') downloadBlob(buildPdf(title, intro, sections), name + '.pdf');
+      else if (fmt === 'xls') downloadBlob(buildXls(title, intro, sections), name + '.xls');
+      else if (fmt === 'docx') downloadBlob(buildDocx(title, intro, sections), name + '.docx');
+    }
+    function exportCommercialReport() {
+      const r = repRange('repCommFrom', 'repCommTo'); if (!r) return;
+      const list = repSelect('comercial', r);
+      if (!list.length) { showToast('Nenhum comercial exibido neste período.'); return; }
+      const total = list.reduce((a, e) => a + (e.dur || 0), 0);
+      const by = new Map(); list.forEach(e => { const k = e.title || '(sem nome)'; const o = by.get(k) || { n: 0, d: 0 }; o.n++; o.d += e.dur || 0; by.set(k, o); });
+      const byDay = new Map(); list.forEach(e => { const k = repDate(e.ts); byDay.set(k, (byDay.get(k) || 0) + 1); });
+      const title = 'Relatório de Comerciais';
+      const intro = [`Período: ${r.label}`, `Gerado em: ${new Date().toLocaleString('pt-BR')}`, `Total de exibições: ${list.length}   |   Comerciais diferentes: ${by.size}   |   Tempo total no ar: ${repDur(total)}`];
+      const sections = [
+        { heading: 'Resumo por comercial', columns: [{ h: 'Comercial', w: 330 }, { h: 'Exibições', w: 80 }, { h: 'Tempo total', w: 100 }],
+          rows: [...by.entries()].sort((a, b) => b[1].n - a[1].n).map(([k, v]) => [k, v.n, repDur(v.d)]) },
+        { heading: 'Resumo por dia', columns: [{ h: 'Data', w: 150 }, { h: 'Exibições', w: 100 }],
+          rows: [...byDay.entries()].map(([k, v]) => [k, v]) },
+        { heading: 'Detalhamento das exibições', columns: [{ h: 'Data', w: 70 }, { h: 'Hora', w: 60 }, { h: 'Comercial', w: 320 }, { h: 'Duração', w: 60 }],
+          rows: list.map(e => [repDate(e.ts), repTime(e.ts), e.title, repDur(e.dur)]) }
+      ];
+      downloadBlob(buildPdf(title, intro, sections), `Relatorio_Comerciais_${r.fromTxt}_a_${r.toTxt}.pdf`);
+    }
+
+
+    /* ==================== SALVAR / ABRIR PLAYLIST (m3u, lst, rot, seq, stu) ==================== */
+    const PL_BASE_KEY = 'studioon.plbase';
+    let plMissing = [];
+    function nodeRelPath(n) {                 /* caminho relativo à pasta raiz da biblioteca */
+      const parts = []; let top = n;
+      for (let x = n; x; x = x.parent) { parts.unshift(x.name); top = x; }
+      if (top === libLoose) return '';
+      return parts.slice(1).join('/');
+    }
+    function plInitUi() { const i = document.getElementById('plBasePath'); if (i && !i.value) { try { i.value = localStorage.getItem(PL_BASE_KEY) || ''; } catch (e) {} } }
+    function plSaveBase() { try { localStorage.setItem(PL_BASE_KEY, document.getElementById('plBasePath').value); } catch (e) {} }
+    const PL_FMT = {
+      m3u: { desc: 'Playlist M3U', mime: 'audio/x-mpegurl' }, lst: { desc: 'Playlist LST', mime: 'text/plain' }, rot: { desc: 'Playlist ROT', mime: 'text/plain' },
+      seq: { desc: 'Playlist SEQ', mime: 'text/plain' }, stu: { desc: 'Playlist STU', mime: 'text/plain' }
+    };
+    function plEntryPath(item, base) {
+      if (/^https?:\/\//i.test(item.audioUrl || '')) return item.audioUrl;
+      const info = urlNames.get(item.audioUrl);
+      const name = info ? info.name : `${item.artist && item.artist !== 'PC Local' ? item.artist + ' - ' : ''}${item.title}.mp3`;
+      const rel = (info && info.path ? info.path : name).split('/').filter(Boolean);
+      if (info && info.path && rel[rel.length - 1] !== info.name) rel.push(info.name);
+      const b = (base || '').trim();
+      const win = /^[A-Za-z]:|^\\\\|\\/.test(b);
+      const sep = win ? '\\' : '/';
+      return (b ? b.replace(/[\\/]+$/, '') + sep : '') + rel.join(sep);
+    }
+    async function savePlaylist(fmt) {
+      const items = playlistQueue.filter(it => it && it.audioUrl);
+      if (!items.length) { showToast(playlistQueue.length ? 'Não há arquivos de áudio na fila para salvar.' : 'A playlist está vazia.'); return; }
+      const base = (document.getElementById('plBasePath') || {}).value || '';
+      const L = [];
+      if (fmt === 'm3u') L.push('#EXTM3U');
+      let guessed = 0;
+      items.forEach(it => {
+        if (!urlNames.has(it.audioUrl) && !/^https?:/i.test(it.audioUrl)) guessed++;
+        if (fmt === 'm3u') L.push(`#EXTINF:${Math.round(it.duration || 0) || -1},${(it.artist && it.artist !== 'PC Local' ? it.artist + ' - ' : '') + it.title}`);
+        L.push(plEntryPath(it, base));
+      });
+      const blob = new Blob([L.join('\r\n') + '\r\n'], { type: PL_FMT[fmt].mime + ';charset=utf-8' });
+      const d = new Date(), name = `Playlist_${d.getFullYear()}-${rp2(d.getMonth() + 1)}-${rp2(d.getDate())}_${rp2(d.getHours())}-${rp2(d.getMinutes())}.${fmt}`;
+      const skipped = playlistQueue.length - items.length;
+      const note = `${items.length} arquivo(s)${skipped ? `, ${skipped} item(ns) sem áudio ignorado(s)` : ''}${guessed ? `, ${guessed} nome(s) estimado(s)` : ''}`;
+      if (window.showSaveFilePicker) {
+        try {
+          const h = await window.showSaveFilePicker({ suggestedName: name, types: [{ description: PL_FMT[fmt].desc, accept: { [PL_FMT[fmt].mime]: ['.' + fmt] } }] });
+          const w = await h.createWritable(); await w.write(blob); await w.close();
+          showToast(`💾 Playlist salva: ${h.name} (${note})`); return;
+        } catch (e) { if (e && e.name === 'AbortError') return; }
+      }
+      downloadBlob(blob, name); showToast(`💾 ${name} (${note})`);
+    }
+
+    function plParse(text) {
+      const out = []; let meta = null, ignored = 0;
+      text.replace(/^\ufeff/, '').split(/\r?\n/).forEach(raw => {
+        let l = raw.trim(); if (!l) return;
+        if (/^#EXTINF:/i.test(l)) { const m = l.match(/^#EXTINF:\s*(-?\d+)[^,]*,(.*)$/i); meta = m ? { dur: Math.max(0, +m[1]), title: m[2].trim() } : null; return; }
+        if (l[0] === '#' || l[0] === ';' || l[0] === '[') return;
+        l = l.replace(/^"(.*)"$/, '$1');
+        if (/^https?:\/\//i.test(l)) { out.push({ stream: true, url: l, name: l, meta }); meta = null; return; }
+        if (/^file:\/\//i.test(l)) { try { l = decodeURIComponent(l.replace(/^file:\/\/\/?/i, '')); } catch (e) {} }
+        const name = l.split(/[\\/]/).pop();
+        if (!AUDIO_RE.test(name)) { ignored++; meta = null; return; }
+        out.push({ name, path: l, meta }); meta = null;
+      });
+      return { entries: out, ignored };
+    }
+    function plMakeItem(e, url) {
+      let artist, title;
+      if (e.stream) { artist = 'Streaming'; title = (e.meta && e.meta.title) || e.url; }
+      else { const p = parseTrackName(e.name); artist = p.artist; title = p.title; }
+      const it = { id: 'q-pl-' + Math.random(), scheduledTime: '', artist, title, duration: (e.meta && e.meta.dur) || 180, category: e.stream ? 'Streaming' : 'PC Local', auto: true, isJingle: false, audioUrl: url, synthRoot: 220, isStream: !!e.stream };
+      if (!e.stream) probeAudioDuration(url, d => { it.duration = d; renderPlaylistSlots(); });
+      return it;
+    }
+    async function plFindInLibrary(wanted) {          /* wanted: Set de nomes em minúsculas */
+      const found = new Map(); let visited = 0;
+      const walk = async node => {
+        if (found.size >= wanted.size || visited > 60000) return;
+        let kids; try { kids = await listChildren(node); } catch (e) { return; }
+        for (const k of kids) { visited++; if (k.kind === 'file') { const key = k.name.toLowerCase(); if (wanted.has(key) && !found.has(key)) found.set(key, k); } }
+        for (const k of kids) if (k.kind === 'dir') await walk(k);
+      };
+      for (const r of libRoots) {
+        if (found.size >= wanted.size) break;
+        if (r.needsPermission && !(await ensurePermission(r))) continue;
+        await walk(r);
+      }
+      return found;
+    }
+    async function plOpenFile(e) {
+      const f = e.target.files && e.target.files[0]; e.target.value = '';
+      if (!f) return;
+      const status = document.getElementById('plOpenStatus'), btn = document.getElementById('plLocateBtn');
+      try {
+        let text = await f.text();
+        if (text.indexOf('\u0000') >= 0) { showToast('⚠ Esse arquivo não é uma lista de texto (formato não reconhecido).'); return; }
+        if (text.indexOf('\ufffd') >= 0) text = new TextDecoder('windows-1252').decode(await f.arrayBuffer());
+        const { entries, ignored } = plParse(text);
+        if (!entries.length) { showToast('Nenhum arquivo de áudio encontrado nessa playlist.'); if (status) status.textContent = `Nenhum áudio reconhecido em ${f.name}.`; return; }
+        if (status) status.textContent = `Lendo ${f.name}…`;
+        /* 1) arquivos já carregados nesta sessão  2) biblioteca  */
+        const byName = new Map(); urlNames.forEach((v, u) => byName.set(v.name.toLowerCase(), u));
+        const need = new Set(entries.filter(x => !x.stream && !byName.has(x.name.toLowerCase())).map(x => x.name.toLowerCase()));
+        const lib = need.size ? await plFindInLibrary(need) : new Map();
+        const items = [], missing = [];
+        for (const en of entries) {
+          if (en.stream) { items.push(plMakeItem(en, en.url)); continue; }
+          const key = en.name.toLowerCase();
+          let url = byName.get(key);
+          if (!url && lib.has(key)) {
+            try { const n = lib.get(key); const file = await getNodeFile(n); if (!n.url) n.url = URL.createObjectURL(file); urlNames.set(n.url, { name: n.name, path: nodeRelPath(n) }); url = n.url; byName.set(key, url); } catch (err) {}
+          }
+          if (url) items.push(plMakeItem(en, url)); else missing.push(en);
+        }
+        if (document.getElementById('plReplace').checked) { playlistQueue = []; selectedSlotIndex = 0; }
+        items.forEach(it => playlistQueue.push(it));
+        renderPlaylistSlots();
+        plMissing = missing;
+        if (btn) btn.classList.toggle('hidden', !missing.length);
+        const mTxt = missing.length ? ` Não encontrados (${missing.length}): ${missing.slice(0, 4).map(m => m.name).join(', ')}${missing.length > 4 ? '…' : ''}` : '';
+        if (status) status.textContent = `${f.name}: ${items.length} item(ns) adicionados à fila.${mTxt}${ignored ? ` ${ignored} linha(s) ignorada(s) (não são áudio).` : ''}`;
+        showToast(`📂 ${items.length} item(ns) carregados de ${f.name}${missing.length ? ` — ${missing.length} não encontrado(s)` : ''}`);
+      } catch (err) { showToast('Não foi possível ler esse arquivo de playlist.'); }
+    }
+    async function plWalkHandle(h, wanted, found, depth) {
+      for await (const [n, x] of h.entries()) {
+        if (x.kind === 'file') { const k = n.toLowerCase(); if (wanted.has(k) && !found.has(k)) found.set(k, x); }
+        else if (x.kind === 'directory' && depth < 6 && n[0] !== '.') await plWalkHandle(x, wanted, found, depth + 1);
+      }
+    }
+    function plAppendFound(files) {                    /* files: Map nome(minúsculo) -> File */
+      let added = 0; const still = [];
+      plMissing.forEach(en => {
+        const f = files.get(en.name.toLowerCase());
+        if (!f) { still.push(en); return; }
+        const url = URL.createObjectURL(f); playlistQueue.push(plMakeItem(en, url)); added++;
+      });
+      plMissing = still; renderPlaylistSlots();
+      const status = document.getElementById('plOpenStatus'), btn = document.getElementById('plLocateBtn');
+      if (btn) btn.classList.toggle('hidden', !still.length);
+      if (status) status.textContent = `${added} arquivo(s) localizado(s) e adicionados ao final da fila.${still.length ? ' Ainda faltam: ' + still.slice(0, 4).map(m => m.name).join(', ') + (still.length > 4 ? '…' : '') : ''}`;
+      showToast(`📂 ${added} arquivo(s) localizado(s)${still.length ? ` — faltam ${still.length}` : ''}`);
+    }
+    async function plLocateMissing() {
+      if (!plMissing.length) return;
+      if (!window.showDirectoryPicker) { document.getElementById('plLocateInput').click(); return; }
+      try {
+        const dir = await window.showDirectoryPicker({ id: 'studioon-pl', mode: 'read' });
+        const wanted = new Set(plMissing.map(m => m.name.toLowerCase())), found = new Map();
+        await plWalkHandle(dir, wanted, found, 0);
+        const files = new Map(); for (const [k, h] of found) { try { files.set(k, await h.getFile()); } catch (e) {} }
+        plAppendFound(files);
+      } catch (e) { if (!e || e.name !== 'AbortError') showToast('Não foi possível ler essa pasta.'); }
+    }
+    function plLocateFromInput(e) {
+      const files = new Map(); Array.from(e.target.files || []).forEach(f => { const k = f.name.toLowerCase(); if (!files.has(k)) files.set(k, f); });
+      e.target.value = ''; plAppendFound(files);
+    }
+
+    /* ==================== LIVE STREAMING ==================== */
+    function toggleLiveStreaming() {
+      isStreamingLive = !isStreamingLive;
+      const btn = document.getElementById('btnToggleStreaming');
+      const badge = document.getElementById('streamingStatusBadge');
+      if (isStreamingLive) {
+        btn.className = 'btn-stop-red px-3 h-[20px] rounded-[2px] text-[10.5px] font-bold cursor-pointer';
+        btn.textContent = 'Desconectar';
+        badge.className = 'text-[10px] font-bold px-1.5 py-0.5 rounded bg-green-600 text-white animate-pulse';
+        badge.textContent = 'AO VIVO / TRANSMITINDO';
+        showToast('📡 Conectado ao servidor de streaming Shoutcast/Icecast!');
+      } else {
+        btn.className = 'btn-silver px-3 h-[20px] rounded-[2px] text-[10.5px] font-bold cursor-pointer';
+        btn.textContent = 'Conectar';
+        badge.className = 'text-[10px] font-bold px-1.5 py-0.5 rounded bg-red-900 text-white';
+        badge.textContent = 'DESCONECTADO';
+        showToast('📡 Streaming desconectado.');
+      }
+    }
+
+    /* ==================== AUTO-PILOT FOLDER SELECTOR & VIGNETTE FADE ==================== */
+    function openAutoPilotFolderModal() {
+      const modal = document.getElementById('autoPilotModal');
+      if (modal) {
+        modal.classList.remove('hidden');
+        modal.classList.add('flex');
+      }
+    }
+
+    function closeAutoPilotModal() {
+      const modal = document.getElementById('autoPilotModal');
+      if (modal) {
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+      }
+    }
+
+    function handleAutoPilotMusicFolder(event) {
+      const files = Array.from(event.target.files || []).filter(f => f.type.startsWith('audio/') || /\.(mp3|wav|ogg|m4a|aac)$/i.test(f.name));
+      event.target.value = '';
+      if (files.length === 0) return;
+      autoPilotMusicFolder = files.map((f) => ({
+        artist: f.name.split(' - ')[0] || 'Artista PC',
+        title: f.name.replace(/\.[^/.]+$/, ''),
+        duration: 200,
+        url: URL.createObjectURL(f)
+      }));
+      document.getElementById('apMusicFolderBadge').textContent = `${files.length} música(s) carregada(s) direto do PC`;
+      showToast(`📁 ${files.length} músicas carregadas do computador com sucesso!`);
+    }
+
+    function handleAutoPilotVignetteFolder(event) {
+      const files = Array.from(event.target.files || []).filter(f => f.type.startsWith('audio/') || /\.(mp3|wav|ogg|m4a|aac)$/i.test(f.name));
+      event.target.value = '';
+      if (files.length === 0) return;
+      autoPilotVignetteFolder = files.map((f) => ({
+        name: f.name.replace(/\.[^/.]+$/, ''),
+        duration: 4.5,
+        url: URL.createObjectURL(f)
+      }));
+      document.getElementById('apVignetteFolderBadge').textContent = `${files.length} vinheta(s) carregada(s) direto do PC`;
+      showToast(`📁 ${files.length} vinhetas carregadas do computador com sucesso!`);
+    }
+
+    function generateAutoPilotSchedule() {
+      if (autoPilotMusicFolder.length === 0 || autoPilotVignetteFolder.length === 0) {
+        showToast('Selecione primeiro as pastas de músicas e vinhetas do seu computador.');
+        return;
+      }
+      playlistQueue = [];
+      const count = 6;
+      for (let i = 0; i < count; i++) {
+        const m = autoPilotMusicFolder[Math.floor(Math.random() * autoPilotMusicFolder.length)];
+        playlistQueue.push({
+          id: 'ap-m-' + Math.random(),
+          scheduledTime: '',
+          artist: m.artist,
+          title: m.title,
+          duration: m.duration || 200,
+          category: 'PC Local',
+          auto: true,
+          isJingle: false,
+          audioUrl: m.url,
+          synthRoot: 220
+        });
+
+        const v = autoPilotVignetteFolder[Math.floor(Math.random() * autoPilotVignetteFolder.length)];
+        playlistQueue.push({
+          id: 'ap-v-' + Math.random(),
+          scheduledTime: '',
+          artist: 'Studio ON',
+          title: v.name,
+          duration: v.duration || 4,
+          category: 'Vinheta',
+          auto: true,
+          isJingle: true,
+          audioUrl: v.url,
+          synthRoot: 320
+        });
+      }
+      renderPlaylistSlots();
+      closeAutoPilotModal();
+      showToast('🎲 Programação gerada com sucesso usando os arquivos do PC!');
+    }
+
+    function handleAutoPilotVignetteFolder(event) {
+      const files = Array.from(event.target.files || []).filter(f => f.type.startsWith('audio/') || /\.(mp3|wav|ogg|m4a|aac)$/i.test(f.name));
+      event.target.value = '';
+      if (files.length === 0) return;
+      autoPilotVignetteFolder = files.map((f, i) => ({
+        name: f.name.replace(/\.[^/.]+$/, ''),
+        duration: 4.5,
+        url: URL.createObjectURL(f)
+      }));
+      document.getElementById('apVignetteFolderBadge').textContent = `${files.length} vinheta(s) carregada(s)`;
+      showToast(`📁 Pasta de Vinhetas selecionada (${files.length} arquivos).`);
+    }
+
+    function generateAutoPilotSchedule() {
+      if (autoPilotMusicFolder.length === 0 || autoPilotVignetteFolder.length === 0) {
+        showToast('Selecione primeiro uma pasta de músicas e uma pasta de vinhetas.');
+        return;
+      }
+      playlistQueue = [];
+      const count = 6;
+      for (let i = 0; i < count; i++) {
+        const m = autoPilotMusicFolder[Math.floor(Math.random() * autoPilotMusicFolder.length)];
+        playlistQueue.push({
+          id: 'ap-m-' + Math.random(),
+          scheduledTime: '',
+          artist: m.artist,
+          title: m.title,
+          duration: 200,
+          category: 'Piloto Auto',
+          auto: true,
+          isJingle: false,
+          audioUrl: m.url,
+          synthRoot: 220
+        });
+
+        const v = autoPilotVignetteFolder[Math.floor(Math.random() * autoPilotVignetteFolder.length)];
+        playlistQueue.push({
+          id: 'ap-v-' + Math.random(),
+          scheduledTime: '',
+          artist: 'Studio ON',
+          title: v.name,
+          duration: 4,
+          category: 'Vinheta',
+          auto: true,
+          isJingle: true,
+          audioUrl: v.url,
+          synthRoot: 320
+        });
+      }
+      renderPlaylistSlots();
+      closeAutoPilotModal();
+      showToast('🎲 Programação aleatória gerada com sucesso (1 música + 1 vinheta alternadas)!');
+    }
+
+    /* ==================== MICROPHONE & AUDIO ENGINE ==================== */
+    /* ---------- configuração e captura do microfone ---------- */
+    const MIC_KEY = 'studioon.mic';
+    let micCfg = Object.assign({ deviceId: '', label: '', duck: 18, ec: false, ns: false, agc: false },
+      (() => { try { return JSON.parse(localStorage.getItem(MIC_KEY) || '{}'); } catch (e) { return {}; } })());
+    micDuckTargetRatio = Math.max(0, Math.min(1, micCfg.duck / 100));
+    let micDevices = [], micMeterTimer = null, micTestActive = false;
+    function micSaveCfg() { try { localStorage.setItem(MIC_KEY, JSON.stringify(micCfg)); } catch (e) {} }
+
+    function micMeterStart() {
+      micMeterStop();
+      const buf = new Uint8Array(512);
+      micMeterTimer = setInterval(() => {
+        let pct = 0;
+        if (micAnalyser) { micAnalyser.getByteTimeDomainData(buf); let pk = 0; for (let i = 0; i < buf.length; i++) pk = Math.max(pk, Math.abs(buf[i] - 128)); pct = Math.min(100, Math.round(pk / 128 * 140)); }
+        const a = document.getElementById('micLevelBar'), b = document.getElementById('micTestBar');
+        if (a) a.style.width = (isMicLive ? pct : 0) + '%';
+        if (b) b.style.width = pct + '%';
+      }, 50);
+    }
+    function micMeterStop() {
+      if (micMeterTimer) { clearInterval(micMeterTimer); micMeterTimer = null; }
+      const a = document.getElementById('micLevelBar'), b = document.getElementById('micTestBar');
+      if (a) a.style.width = '0%'; if (b) b.style.width = '0%';
+    }
+    function micStopCapture() {
+      if (micStream) { micStream.getTracks().forEach(t => t.stop()); micStream = null; }
+      try { if (micSourceNode) micSourceNode.disconnect(); } catch (e) {}
+      micSourceNode = null; micAnalyser = null; micMeterStop();
+    }
+    function micErrText(e) {
+      const n = e && e.name;
+      if (n === 'NotAllowedError' || n === 'SecurityError') return 'Permissão do microfone negada — libere o acesso nas configurações do navegador/Windows.';
+      if (n === 'NotFoundError' || n === 'OverconstrainedError') return 'Entrada de áudio não encontrada.';
+      if (n === 'NotReadableError') return 'A entrada está em uso por outro programa.';
+      return 'Não foi possível abrir a entrada de áudio.';
+    }
+    async function micStartCapture() {
+      micStopCapture();
+      if (!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia)) throw Object.assign(new Error('sem suporte'), { name: 'NotFoundError' });
+      ensureAudioContext();
+      const audio = { echoCancellation: !!micCfg.ec, noiseSuppression: !!micCfg.ns, autoGainControl: !!micCfg.agc };
+      if (micCfg.deviceId) audio.deviceId = { exact: micCfg.deviceId };
+      try { micStream = await navigator.mediaDevices.getUserMedia({ audio }); }
+      catch (e) {
+        if (micCfg.deviceId && (e.name === 'OverconstrainedError' || e.name === 'NotFoundError')) {      /* entrada removida: volta ao padrão */
+          showToast('⚠ A entrada escolhida não está mais disponível — usando a padrão do sistema.');
+          micCfg.deviceId = ''; micCfg.label = ''; micSaveCfg(); delete audio.deviceId;
+          micStream = await navigator.mediaDevices.getUserMedia({ audio });
+        } else throw e;
+      }
+      micSourceNode = audioCtx.createMediaStreamSource(micStream);
+      micAnalyser = audioCtx.createAnalyser(); micAnalyser.fftSize = 512;
+      micSourceNode.connect(micAnalyser);
+      micMeterStart();
+    }
+
+    async function toggleLiveMicrophone() {
+      ensureAudioContext();
+      const btn = document.getElementById('btnLiveMic');
+      const titleEl = document.getElementById('micBtnTitle');
+      const subEl = document.getElementById('micBtnSub');
+
+      if (!isMicLive) {
+        isMicLive = true;
+        duckMicTarget = micDuckTargetRatio;
+        btn.className = 'mic-btn-on mic-live-pulse h-[64px] rounded-[3px] flex flex-col items-center justify-center cursor-pointer px-1 relative overflow-hidden';
+        titleEl.textContent = 'MIC NO AR';
+        subEl.textContent = 'Música Atenuada';
+        try {
+          await micStartCapture();
+          showToast(`🎙️ Microfone ativado${micCfg.label ? ': ' + micCfg.label : ''} (Auto-fade na música).`);
+        } catch (e) {
+          showToast(`🎙️ Auto-fade ativado, mas: ${micErrText(e)}`);
+        }
+      } else {
+        isMicLive = false;
+        duckMicTarget = 1;
+        btn.className = 'mic-btn-off h-[64px] rounded-[3px] flex flex-col items-center justify-center cursor-pointer px-1 relative overflow-hidden';
+        titleEl.textContent = 'MIC OFF';
+        subEl.textContent = 'Auto-Fade Música';
+        if (!micTestActive) micStopCapture(); else micMeterStart();
+        showToast('🎙️ Microfone desligado.');
+      }
+    }
+
+    /* ---------- lista de entradas e janela de configuração ---------- */
+    async function micRefreshDevices(askPermission) {
+      const hint = document.getElementById('micDeviceHint');
+      if (!(navigator.mediaDevices && navigator.mediaDevices.enumerateDevices)) { if (hint) hint.textContent = 'Este navegador não permite listar as entradas de áudio.'; return; }
+      let list = await navigator.mediaDevices.enumerateDevices();
+      let inputs = list.filter(d => d.kind === 'audioinput');
+      if (askPermission && inputs.length && inputs.every(d => !d.label) && !micStream) {      /* os nomes só aparecem depois da permissão */
+        try { const t = await navigator.mediaDevices.getUserMedia({ audio: true }); t.getTracks().forEach(x => x.stop()); list = await navigator.mediaDevices.enumerateDevices(); inputs = list.filter(d => d.kind === 'audioinput'); }
+        catch (e) { if (hint) hint.textContent = micErrText(e); }
+      }
+      micDevices = inputs;
+      micRenderDevices();
+    }
+    function micRenderDevices() {
+      const box = document.getElementById('micDeviceList'), cnt = document.getElementById('micDeviceCount'), hint = document.getElementById('micDeviceHint');
+      if (!box) return;
+      cnt.textContent = micDevices.length;
+      /* se o id salvo mudou, reencontra pelo nome */
+      if (micCfg.deviceId && !micDevices.some(d => d.deviceId === micCfg.deviceId) && micCfg.label) {
+        const m = micDevices.find(d => d.label && d.label === micCfg.label); if (m) { micCfg.deviceId = m.deviceId; micSaveCfg(); }
+      }
+      const row = (id, label, extra) => `<label class="flex items-center gap-2 px-1.5 py-1 hover:bg-white/10 cursor-pointer rounded"><input type="radio" name="micDev" value="${escapeHtml(id)}" ${micCfg.deviceId === id ? 'checked' : ''} onchange="micSelectDevice(this.value)"><span class="truncate">${escapeHtml(label)}</span>${extra || ''}</label>`;
+      let html = row('', 'Padrão do sistema', '<span class="text-[10px] text-[#9aa092] shrink-0">(recomendado)</span>');
+      micDevices.forEach((d, i) => { if (d.deviceId === 'default' || d.deviceId === 'communications') return; html += row(d.deviceId, d.label || `Entrada de áudio ${i + 1}`); });
+      box.innerHTML = html;
+      const unnamed = micDevices.some(d => !d.label);
+      if (hint) hint.textContent = !micDevices.length ? 'Nenhuma entrada de áudio encontrada. Conecte o microfone/placa de som e clique em Atualizar.' : unnamed ? 'Permita o acesso ao microfone para ver os nomes das entradas.' : 'Escolha a entrada e fale ao microfone: a barra abaixo mostra o nível.';
+    }
+    async function micSelectDevice(id) {
+      micCfg.deviceId = id; const d = micDevices.find(x => x.deviceId === id); micCfg.label = d ? d.label : ''; micSaveCfg();
+      await micRestartForConfig();
+    }
+    async function micRestartForConfig() {
+      const st = document.getElementById('micTestStatus');
+      if (!(isMicLive || micTestActive)) return;
+      try { await micStartCapture(); if (st) st.textContent = `Ouvindo: ${micCfg.label || 'Padrão do sistema'}`; }
+      catch (e) { if (st) st.textContent = micErrText(e); }
+    }
+    function micCfgChanged() {
+      micCfg.ec = document.getElementById('micEc').checked; micCfg.ns = document.getElementById('micNs').checked; micCfg.agc = document.getElementById('micAgc').checked;
+      micCfg.duck = +document.getElementById('micDuck').value; micDuckTargetRatio = micCfg.duck / 100;
+      document.getElementById('micDuckLabel').textContent = micCfg.duck + '%';
+      if (isMicLive) duckMicTarget = micDuckTargetRatio;
+      micSaveCfg(); micRestartForConfig();
+    }
+    async function openMicConfig() {
+      const m = document.getElementById('micConfigModal'); m.classList.remove('hidden'); m.classList.add('flex');
+      document.getElementById('micEc').checked = !!micCfg.ec; document.getElementById('micNs').checked = !!micCfg.ns; document.getElementById('micAgc').checked = !!micCfg.agc;
+      document.getElementById('micDuck').value = micCfg.duck; document.getElementById('micDuckLabel').textContent = micCfg.duck + '%';
+      await micRefreshDevices(true);
+      micTestActive = true;
+      const st = document.getElementById('micTestStatus');
+      if (!isMicLive) { try { await micStartCapture(); if (st) st.textContent = `Ouvindo: ${micCfg.label || 'Padrão do sistema'}`; } catch (e) { if (st) st.textContent = micErrText(e); } }
+      else if (st) st.textContent = `Microfone no ar: ${micCfg.label || 'Padrão do sistema'}`;
+    }
+    function closeMicConfig() {
+      const m = document.getElementById('micConfigModal'); m.classList.add('hidden'); m.classList.remove('flex');
+      micTestActive = false; if (!isMicLive) micStopCapture();
+    }
+    if (navigator.mediaDevices && navigator.mediaDevices.addEventListener) {
+      navigator.mediaDevices.addEventListener('devicechange', () => {
+        const open = !document.getElementById('micConfigModal').classList.contains('hidden');
+        if (open) micRefreshDevices(false);
+        else navigator.mediaDevices.enumerateDevices().then(l => { micDevices = l.filter(d => d.kind === 'audioinput'); }).catch(() => {});
+      });
+    }
+
+    /* ==================== MOTOR DE ÁUDIO (reescrito) ==================== */
+    const XF_SECONDS = 3;
+    let curDeck = null, outDecks = [];
+    let duckMic = 1, duckMicTarget = 1, duckEv = 1, duckEvTarget = 1;
+    let anL = null, anR = null, vuBuf = null, vuL = 0, vuR = 0, cueEl = null;
+
+    function ensureAudioContext() {
+      if (!audioCtx) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) return;
+        audioCtx = new AC();
+        masterGainNode = audioCtx.createGain();
+        masterGainNode.channelCount = 2; masterGainNode.channelCountMode = 'explicit';
+        masterGainNode.connect(audioCtx.destination);
+        const sp = audioCtx.createChannelSplitter(2);
+        masterGainNode.connect(sp);
+        anL = audioCtx.createAnalyser(); anR = audioCtx.createAnalyser();
+        anL.fftSize = 512; anR.fftSize = 512;
+        sp.connect(anL, 0); sp.connect(anR, 1);
+        vuBuf = new Uint8Array(512);
+      }
+      if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+    }
+    ['pointerdown', 'keydown'].forEach(t => window.addEventListener(t, () => { try { ensureAudioContext(); } catch (e) {} }, { passive: true }));
+
+    /* nível final de cada faixa = volume master × atenuação do mic × atenuação de evento × ganho do evento × fade */
+    function applyVolume() {
+      [curDeck].concat(outDecks).forEach(d => {
+        if (!d || d.dead) return;
+        const v = Math.max(0, Math.min(1, masterVolume * duckMic * duckEv * d.evVol * d.fade));
+        if (d.gain) d.gain.gain.setTargetAtTime(v, audioCtx.currentTime, 0.03);
+        else d.el.volume = v;
+      });
+    }
+
+    function killDeck(d) {
+      if (!d || d.dead) return;
+      d.dead = true; clearTimeout(d.streamTimer);
+      try { d.el.pause(); d.el.removeAttribute('src'); d.el.load(); } catch (e) {}
+      try { if (d.src) d.src.disconnect(); if (d.gain) d.gain.disconnect(); } catch (e) {}
+      outDecks = outDecks.filter(x => x !== d);
+      if (curDeck === d) { curDeck = null; htmlAudioElement = null; }
+    }
+
+    function onPlayBlocked(err) {
+      if (err && err.name === 'AbortError') return;
+      isPlaying = false; syncPlayUI();
+      showToast('▶ O navegador bloqueou o áudio automático — clique em Tocar.');
+    }
+
+    function startTrackAudio(track, fadeSec) {
+      ensureAudioContext();
+      const old = curDeck;
+      if (old) {
+        if (fadeSec > 0) { old.fadeTo = 0; old.fadeSec = fadeSec; outDecks.push(old); curDeck = null; }
+        else killDeck(old);
+      }
+      curDeck = null; htmlAudioElement = null;
+      if (track.timeAnnounce) {          /* Hora Certa: decide no momento em que vai ao ar */
+        try { speechSynthesis.cancel(); } catch (e) {}
+        const d = new Date(), p2 = n => String(n).padStart(2, '0'), clips = timeClips(d);
+        track.title = `Hora Certa ${p2(d.getHours())}:${p2(d.getMinutes())}`; updateNowPlayingUI();
+        track.duration = 30;             /* segurança; termina quando o áudio/fala acabar */
+        const fin = () => { if (currentTrack === track && !curDeck && isPlaying) trackFinished(false); };
+        if (isPlaying) { if (clips.length) playClipsSeq(clips, fin); else speakText(timeSpeechText(d), fin, true); }
+        return;
+      }
+      if (!track.audioUrl) return;
+      const el = new Audio();
+      el.preload = 'auto'; el.loop = loopMode; el.src = track.audioUrl;
+      const d = { el, dead: false, fade: fadeSec > 0 && old ? 0 : 1, fadeTo: 1, fadeSec: fadeSec || 0, evVol: track.evVol != null ? track.evVol : 1, gain: null, src: null, xf: false };
+      /* só roteia pelo Web Audio (VU/ganho) se o contexto estiver rodando; senão tocaria mudo */
+      if (audioCtx && audioCtx.state === 'running' && !track.isStream) {
+        try { d.src = audioCtx.createMediaElementSource(el); d.gain = audioCtx.createGain(); d.src.connect(d.gain); d.gain.connect(masterGainNode); } catch (e) { d.src = d.gain = null; }
+      }
+      el.addEventListener('loadedmetadata', () => {
+        if (d.dead || d !== curDeck || !isFinite(el.duration) || el.duration <= 0) return;
+        currentTrack.duration = el.duration; updateNowPlayingUI(); updateTimersUI();
+        if (playLogLast && playLogLast.id === currentTrack.id) { playLogLast.dur = Math.round(el.duration); playLogSave(); }
+      });
+      el.addEventListener('ended', () => { if (!d.dead && d === curDeck) trackFinished(false); });
+      el.addEventListener('error', () => {
+        if (d.dead || d !== curDeck) return;
+        showToast(`⚠ Não foi possível reproduzir "${track.title}" — pulando.`);
+        trackFinished(true);
+      });
+      curDeck = d; htmlAudioElement = el;
+      if (track.streamSec > 0) d.streamTimer = setTimeout(() => { if (!d.dead && d === curDeck) trackFinished(true); }, track.streamSec * 1000);
+      applyVolume();
+      if (isPlaying) { const p = el.play(); if (p && p.catch) p.catch(onPlayBlocked); }
+    }
+
+    function stopCurrentAudioSource() { killDeck(curDeck); }
+
+    function syncPlayUI() {
+      const badge = document.getElementById('audioStatusBadge');
+      const label = document.getElementById('pauseBtnLabel');
+      const green = 'ml-auto cursor-pointer text-[10px] px-2 py-0.5 rounded bg-[#182918] border border-[#2f5e2f] text-[#7dff7d] font-semibold';
+      const amber = 'ml-auto cursor-pointer text-[10px] px-2 py-0.5 rounded bg-[#332610] border border-[#7a5a18] text-[#ffd479] font-semibold';
+      if (badge) { badge.textContent = isPlaying ? '● REPRODUZINDO' : (curDeck ? '❚❚ PAUSADO' : '■ PARADO'); badge.className = isPlaying ? green : amber; }
+      if (label) label.textContent = isPlaying ? 'Pausar' : 'Tocar';
+    }
+
+    function toggleAudioPlayback() {
+      ensureAudioContext();
+      if (!isPlaying) {
+        if (curDeck) {
+          isPlaying = true;
+          [curDeck].concat(outDecks).forEach(d => { const p = d.el.play(); if (p && p.catch) p.catch(onPlayBlocked); });
+        } else if (playlistQueue.length > 0) { promoteSlotToAir(0, false); return; }
+        else if (currentTrack.audioUrl) { isPlaying = true; currentTrack.elapsed = 0; startTrackAudio(currentTrack, 0); }
+        else { showToast('Fila vazia — adicione músicas para tocar.'); return; }
+      } else {
+        isPlaying = false;
+        [curDeck].concat(outDecks).forEach(d => { if (d) d.el.pause(); });
+      }
+      syncPlayUI();
+    }
+
+    function restartCurrentTrack() {
+      if (curDeck) { curDeck.xf = false; curDeck.el.currentTime = 0; if (isPlaying) { const p = curDeck.el.play(); if (p && p.catch) p.catch(onPlayBlocked); } }
+      currentTrack.elapsed = 0; updateTimersUI();
+    }
+
+    function engineStop() {
+      isPlaying = false;
+      killDeck(curDeck); outDecks.slice().forEach(killDeck);
+      currentTrack.elapsed = 0; currentTrack.evLock = false; timerCleared = true;
+      syncPlayUI(); updateTimersUI();
+    }
+    function stopPlaybackCompletely() { engineStop(); }
+
+    /* PLAY manual: zera o tempo restante e inicia a playlist do começo */
+    function playPlaylistManual() {
+      ensureAudioContext();
+      try { speechSynthesis.cancel(); } catch (e) {}
+      /* zera o que estava no relógio (faixa anterior/pausada) */
+      killDeck(curDeck); outDecks.slice().forEach(killDeck);
+      isPlaying = false; currentTrack.elapsed = currentTrack.duration || 0; currentTrack.evLock = false; updateTimersUI();
+      if (playlistQueue.length > 0) { promoteSlotToAir(0, false); showToast('▶ Playlist iniciada do começo.'); return; }
+      if (currentTrack.audioUrl || currentTrack.timeAnnounce) {
+        currentTrack.elapsed = 0; isPlaying = true; updateTimersUI(); startTrackAudio(currentTrack, 0); syncPlayUI();
+        showToast(`▶ Reiniciando: ${currentTrack.artist} - ${currentTrack.title}`); return;
+      }
+      currentTrack.elapsed = 0; timerCleared = true; updateTimersUI(); syncPlayUI();
+      showToast('Fila vazia — adicione músicas para iniciar a playlist.');
+    }
+
+    function toggleStopAfterCurrent() {
+      stopAfterCurrent = !stopAfterCurrent;
+      document.getElementById('btnStopAfter').classList.toggle('active-toggle', stopAfterCurrent);
+    }
+
+    function toggleLoopMode() {
+      loopMode = !loopMode;
+      if (curDeck) curDeck.el.loop = loopMode;
+      document.getElementById('btnLoopMode').classList.toggle('active-toggle', loopMode);
+    }
+
+    /* fim natural da faixa (ou erro): repetir, parar, ou ir para a próxima */
+    function trackFinished(force) {
+      if (loopMode && !force) { currentTrack.elapsed = 0; if (curDeck) { curDeck.el.currentTime = 0; const p = curDeck.el.play(); if (p && p.catch) p.catch(onPlayBlocked); } return; }
+      if (stopAfterCurrent && !force) {
+        stopAfterCurrent = false;
+        document.getElementById('btnStopAfter').classList.remove('active-toggle');
+        engineStop(); showToast('■ Parado após a faixa atual.'); return;
+      }
+      if (playlistQueue.length > 0) promoteSlotToAir(0, false);
+      else { engineStop(); showToast('Fila vazia — reprodução finalizada.'); }
+    }
+
+    function playNextTrack(withCrossfade) {
+      if (playlistQueue.length > 0) promoteSlotToAir(0, withCrossfade);
+      else showToast('Não há próxima faixa na fila.');
+    }
+
+    function promoteSlotToAir(slotIdx, withCrossfade) {
+      const it = playlistQueue.splice(slotIdx, 1)[0];
+      if (!it) return;
+      const xf = withCrossfade && curDeck && isPlaying ? XF_SECONDS : 0;
+      currentTrack = {
+        id: it.id, artist: it.artist, title: it.title, category: it.category || 'Música', year: '2026',
+        duration: it.duration || 180, elapsed: 0, audioUrl: it.audioUrl || null,
+        evLock: !!it.evLock, evVol: it.evVol != null ? it.evVol : 1, isStream: !!it.isStream, streamSec: it.streamSec || 0, timeAnnounce: !!it.timeAnnounce, evType: it.evType || '', evPrio: it.evPrio || ''
+      };
+      try { playLogLast = logPlay(currentTrack); } catch (e) {}
+      isPlaying = true;
+      updateNowPlayingUI(); updateTimersUI(); renderPlaylistSlots();
+      startTrackAudio(currentTrack, xf);
+      syncPlayUI();
+      showToast(`No Ar: ${currentTrack.artist} - ${currentTrack.title}`);
+    }
+
+    function seekTrackFromClick(event) {
+      const rect = event.currentTarget.getBoundingClientRect();
+      const ratio = Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width));
+      if (curDeck && isFinite(curDeck.el.duration)) { curDeck.el.currentTime = ratio * curDeck.el.duration; curDeck.xf = false; }
+      currentTrack.elapsed = ratio * currentTrack.duration;
+      updateTimersUI();
+    }
+
+    /* chamado a cada 100 ms pelo relógio principal */
+    function enginePlayTick() {
+      if (!isPlaying) return;
+      if (curDeck) {
+        const el = curDeck.el, dur = isFinite(el.duration) && el.duration > 0 ? el.duration : currentTrack.duration;
+        currentTrack.elapsed = el.currentTime;
+      } else {
+        currentTrack.elapsed += 0.1;
+        if (currentTrack.elapsed >= currentTrack.duration) trackFinished(false);
+      }
+      updateTimersUI();
+    }
+
+    /* fades, atenuações e VU — 20x por segundo */
+    function engineTick() {
+      duckMic += (duckMicTarget - duckMic) * 0.2;
+      duckEv += (duckEvTarget - duckEv) * 0.2;
+      currentDuckMultiplier = duckMic * duckEv;
+      [curDeck].concat(outDecks).forEach(d => {
+        if (!d || d.fade === d.fadeTo) return;
+        const st = 0.05 / Math.max(0.05, d.fadeSec || 0.05);
+        d.fade = d.fade < d.fadeTo ? Math.min(d.fadeTo, d.fade + st) : Math.max(d.fadeTo, d.fade - st);
+      });
+      outDecks.slice().forEach(d => { if (d.fade <= 0.001) killDeck(d); });
+      applyVolume();
+      updateVu();
+    }
+
+    function updateVu() {
+      let pl = 0, pr = 0;
+      if (anL && isPlaying) {
+        anL.getByteTimeDomainData(vuBuf); for (let i = 0; i < vuBuf.length; i++) pl = Math.max(pl, Math.abs(vuBuf[i] - 128) / 128);
+        anR.getByteTimeDomainData(vuBuf); for (let i = 0; i < vuBuf.length; i++) pr = Math.max(pr, Math.abs(vuBuf[i] - 128) / 128);
+      }
+      vuL = Math.max(pl, vuL * 0.82); vuR = Math.max(pr, vuR * 0.82);
+      const L = Math.pow(vuL, 0.6), R = Math.pow(vuR, 0.6);
+      const el = document.getElementById('masterVuLeft'), er = document.getElementById('masterVuRight');
+      if (el) el.style.width = Math.min(100, L * 100) + '%';
+      if (er) er.style.width = Math.min(100, R * 100) + '%';
+      const segs = document.querySelectorAll('#headerVuMeter > div'), lit = Math.round(Math.max(L, R) * segs.length);
+      segs.forEach((s, i) => { s.style.opacity = i < lit ? '1' : '0.18'; });
+    }
+
+    /* ---------- arquivo direto, upload, pasta de músicas, mover, CUE ---------- */
+    function fileToItem(f, cat) {
+      const p = parseTrackName(f.name);
+      return { id: 'q-f-' + Math.random(), scheduledTime: '', artist: p.artist, title: p.title, duration: 180, category: cat || 'PC Local', auto: true, isJingle: false, audioUrl: URL.createObjectURL(f), synthRoot: 220 };
+    }
+    function handleDirectFilePlay(e) {
+      const f = Array.from(e.target.files || []).find(isAudioFile); e.target.value = '';
+      if (!f) { showToast('Selecione um arquivo de áudio válido.'); return; }
+      ensureAudioContext();
+      playlistQueue.unshift(fileToItem(f, 'Arquivo Direto'));
+      promoteSlotToAir(0, false);
+    }
+    function handlePlaylistAudioUpload(e) {
+      const fs = Array.from(e.target.files || []).filter(isAudioFile); e.target.value = '';
+      fs.forEach(f => { const it = fileToItem(f); playlistQueue.push(it); probeAudioDuration(it.audioUrl, d => { it.duration = d; renderPlaylistSlots(); }); });
+      renderPlaylistSlots(); showToast(`${fs.length} arquivo(s) adicionados à fila.`);
+    }
+    function handleMusicFolderImport(e) {
+      const fs = Array.from(e.target.files || []).filter(isAudioFile); e.target.value = '';
+      importedMusicPool = fs.map(f => fileToItem(f));
+      const b = document.getElementById('musicFolderNameBadge');
+      if (b) b.textContent = fs.length ? ((fs[0].webkitRelativePath || '').split('/')[0] || 'Pasta') : 'Nenhuma pasta carregada';
+      const c = document.getElementById('importedMusicPoolCount'); if (c) c.textContent = importedMusicPool.length;
+      const l = document.getElementById('importedMusicPoolList');
+      if (l) l.innerHTML = importedMusicPool.map((it, i) => `<div class="flex items-center justify-between gap-2 hover:bg-white/10 px-1"><span class="truncate">♫ ${escapeHtml(it.artist === 'PC Local' ? it.title : it.artist + ' - ' + it.title)}</span><button onclick="poolToQueue(${i})" class="btn-jazler-green px-2 rounded text-[10px] font-bold cursor-pointer shrink-0">+ Fila</button></div>`).join('');
+      showToast(`📁 ${fs.length} música(s) carregadas.`);
+    }
+    function poolToQueue(i) {
+      const src = importedMusicPool[i]; if (!src) return;
+      const it = Object.assign({}, src, { id: 'q-f-' + Math.random() }); playlistQueue.push(it);
+      probeAudioDuration(it.audioUrl, d => { it.duration = d; renderPlaylistSlots(); });
+      renderPlaylistSlots(); showToast(`Adicionado: ${it.title}`);
+    }
+    function moveSelectedSlot(d) {
+      const i = selectedSlotIndex, j = i + d;
+      if (!playlistQueue[i] || j < 0 || j >= playlistQueue.length) return;
+      [playlistQueue[i], playlistQueue[j]] = [playlistQueue[j], playlistQueue[i]];
+      selectedSlotIndex = j; renderPlaylistSlots();
+    }
+    function toggleCuePreview() {
+      if (cueEl) { cueEl.pause(); cueEl = null; showToast('Pré-escuta CUE desligada.'); return; }
+      const it = playlistQueue[selectedSlotIndex];
+      if (!it || !it.audioUrl) { showToast('Selecione um slot com áudio para a pré-escuta.'); return; }
+      cueEl = new Audio(it.audioUrl); cueEl.volume = Math.min(1, masterVolume);
+      cueEl.onended = () => { cueEl = null; }; cueEl.play().catch(() => { cueEl = null; });
+      showToast('🎧 Pré-escuta CUE: ' + it.title);
+    }
+
+    function updateNowPlayingUI() {
+      const a = document.getElementById('nowPlayingArtist');
+      const t = document.getElementById('nowPlayingTitle');
+      const m = document.getElementById('nowPlayingMeta');
+      if (a) a.textContent = currentTrack.artist;
+      if (t) t.textContent = currentTrack.title;
+      if (m) m.textContent = `${currentTrack.category} | ${currentTrack.year} |`;
+      const tot = document.getElementById('trackTotalDuration');
+      if (tot) tot.textContent = `${formatSecondsMMSS(currentTrack.duration)}"`;
+    }
+
+    let timerCleared = true;   /* padrão ZERADO: Tempo Restante abre em 00:00 e só conta com faixa em execução; volta a 00:00 no STOP, no fim da faixa e ao limpar a playlist */
+    function updateTimersUI() {
+      if (isPlaying) timerCleared = false;
+      const rem = timerCleared ? 0 : Math.max(0, currentTrack.duration - currentTrack.elapsed);
+      const remW = Math.floor(rem);
+      const tenths = Math.floor((rem - remW) * 10);
+
+      const rm = document.getElementById('remainingMain');
+      const rt = document.getElementById('remainingTenths');
+      const cp = document.getElementById('trackCurrentPosition');
+      const fill = document.getElementById('progressBarFill');
+
+      if (rm) rm.textContent = formatSecondsMMSS(remW);
+      if (rt) rt.textContent = `:${tenths}`;
+      if (cp) cp.textContent = `${formatSecondsMMSS(timerCleared ? 0 : currentTrack.elapsed)}"`;
+      if (fill) fill.style.width = `${!timerCleared && currentTrack.duration > 0 ? (currentTrack.elapsed / currentTrack.duration) * 100 : 0}%`;
+    }
+
+    function formatClockHMS(d) {
+      return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}:${String(d.getSeconds()).padStart(2, '0')}`;
+    }
+
+    function computeScheduledTimeForIndex(idx) {
+      let ms = Date.now() + (timerCleared ? 0 : Math.max(0, currentTrack.duration - currentTrack.elapsed)) * 1000;
+      for (let k = 0; k < idx && k < playlistQueue.length; k++) {
+        ms += (playlistQueue[k].duration || 0) * 1000;
+      }
+      return formatClockHMS(new Date(ms));
+    }
+
+    function refreshScheduledTimes() {
+      document.querySelectorAll('.sched-time').forEach(el => {
+        el.textContent = computeScheduledTimeForIndex(Number(el.dataset.idx));
+      });
+    }
+
+    function startMainBroadcastLoop() {
+      const weekdays = ['domingo', 'segunda-feira', 'terça-feira', 'quarta-feira', 'quinta-feira', 'sexta-feira', 'sábado'];
+      const months = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
+
+      setInterval(() => {
+        const d = new Date();
+        const cf = formatClockHMS(d);
+        const ct = document.getElementById('masterClockTime');
+        const cw = document.getElementById('masterClockWeekday');
+        const cd = document.getElementById('masterClockDate');
+        if (ct) ct.textContent = cf;
+        if (cw) cw.textContent = weekdays[d.getDay()];
+        if (cd) cd.textContent = `${String(d.getDate()).padStart(2, '0')}/${months[d.getMonth()]}/${String(d.getFullYear()).slice(-2)}`;
+
+        enginePlayTick();
+      }, 100);
+    }
+
+    /* ==================== CARTWALL ==================== */
+    const cartBanks = [
+      { name: 'PanMix', pads: new Array(17).fill(null) }
+    ];
+
+    function renderCartwallGrid() {
+      const grid = document.getElementById('cartwallGrid');
+      if (!grid) return;
+      grid.innerHTML = '';
+      const bank = cartBanks[currentCartBank];
+      document.getElementById('cartBankNumber').textContent = String(currentCartBank + 1);
+      document.getElementById('cartBankName').textContent = bank.name;
+
+      for (let i = 0; i < cartBanks.length; i++) {
+        const b = document.getElementById(`bankBtn${i}`);
+        if (b) b.classList.toggle('active-toggle', i === currentCartBank);
+      }
+
+      [0, 1, 2, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16].forEach((idx) => {
+        const pad = bank.pads[idx];
+        const cell = document.createElement('button');
+        if (pad) {
+          cell.className = 'cart-pad rounded-[2px] flex flex-col items-center justify-center p-1 cursor-pointer text-center';
+          cell.style.background = pad.bg;
+          cell.style.color = pad.textColor;
+          cell.innerHTML = `<span class="text-[11px] font-extrabold uppercase">${pad.label}</span>`;
+          if (cartPlaying.has(pad)) cell.classList.add('playing-pad');
+          cell.title = 'Clique para tocar; clique de novo para parar';
+          cell.onclick = () => toggleCartPad(pad);
+        } else {
+          cell.className = 'bg-gradient-to-b from-[#6e6e6e] to-[#525252] border border-[#2d2d2d] rounded-[2px] cursor-pointer hover:brightness-110';
+          cell.title = 'Slot vazio';
+          cell.onclick = () => openVignetteManagerModal();
+        }
+        grid.appendChild(cell);
+      });
+    }
+
+    function switchCartBank(idx) {
+      currentCartBank = (idx + cartBanks.length) % cartBanks.length;
+      renderCartwallGrid();
+    }
+    function cycleCartBank(delta) { switchCartBank(currentCartBank + delta); }
+    /* clique toca, novo clique no mesmo pad para */
+    const cartPlaying = new Map();
+    function stopCartPad(pad) {
+      const el = cartPlaying.get(pad); if (!el) return;
+      cartPlaying.delete(pad);
+      try { el.pause(); el.currentTime = 0; } catch (e) {}
+      try { if (el._src) el._src.disconnect(); if (el._g) el._g.disconnect(); } catch (e) {}
+    }
+    function toggleCartPad(pad) {
+      if (!pad || !pad.url) return;
+      if (cartPlaying.has(pad)) { stopCartPad(pad); showToast(`■ Vinheta parada: ${pad.label}`); }
+      else {
+        const el = playOneShot(pad.url, 1);
+        cartPlaying.set(pad, el);
+        const done = () => { if (cartPlaying.get(pad) === el) { cartPlaying.delete(pad); renderCartwallGrid(); } };
+        el.addEventListener('ended', done); el.addEventListener('error', done);
+        showToast(`▶ Vinheta tocando: ${pad.label} (clique de novo para parar)`);
+      }
+      renderCartwallGrid();
+    }
+    function stopAllCartPads() { [...cartPlaying.keys()].forEach(stopCartPad); renderCartwallGrid(); showToast('■ Vinhetas da cartucheira paradas.'); }
+    setInterval(() => {
+      const c = document.getElementById('cartPlayingCountdown'); if (!c) return;
+      let rem = null;
+      cartPlaying.forEach(el => { if (isFinite(el.duration)) rem = Math.max(0, el.duration - el.currentTime); });
+      c.textContent = rem == null ? '--,-' : rem.toFixed(1).replace('.', ',');
+    }, 200);
+
+    /* ==================== MODALS & MISC ==================== */
+    function openMusicFolderModal() { plInitUi(); document.getElementById('musicFolderModal').classList.remove('hidden'); document.getElementById('musicFolderModal').classList.add('flex'); }
+    function closeMusicFolderModal() { document.getElementById('musicFolderModal').classList.add('hidden'); document.getElementById('musicFolderModal').classList.remove('flex'); }
+    function openLibraryModal() { document.getElementById('libraryModal').classList.remove('hidden'); document.getElementById('libraryModal').classList.add('flex'); renderLibrary(); }
+    function closeLibraryModal() { document.getElementById('libraryModal').classList.add('hidden'); document.getElementById('libraryModal').classList.remove('flex'); }
+    function openTimeTempModal() { document.getElementById('timeTempModal').classList.remove('hidden'); document.getElementById('timeTempModal').classList.add('flex'); }
+    function closeTimeTempModal() { document.getElementById('timeTempModal').classList.add('hidden'); document.getElementById('timeTempModal').classList.remove('flex'); }
+    function openVignetteManagerModal() { document.getElementById('vignetteManagerModal').classList.remove('hidden'); document.getElementById('vignetteManagerModal').classList.add('flex'); }
+    function closeVignetteManagerModal() { document.getElementById('vignetteManagerModal').classList.add('hidden'); document.getElementById('vignetteManagerModal').classList.remove('flex'); }
+    function openControlPanelModal() { reportsInitDates(); document.getElementById('controlPanelModal').classList.remove('hidden'); document.getElementById('controlPanelModal').classList.add('flex'); }
+    function closeControlPanelModal() { document.getElementById('controlPanelModal').classList.add('hidden'); document.getElementById('controlPanelModal').classList.remove('flex'); }
+    function showTrackInfoModal() { document.getElementById('trackInfoModal').classList.remove('hidden'); document.getElementById('trackInfoModal').classList.add('flex'); }
+    function closeTrackInfoModal() { document.getElementById('trackInfoModal').classList.add('hidden'); document.getElementById('trackInfoModal').classList.remove('flex'); }
+    function openClearPlaylistConfirm() { document.getElementById('clearPlaylistConfirmModal').classList.remove('hidden'); document.getElementById('clearPlaylistConfirmModal').classList.add('flex'); }
+    function closeClearPlaylistConfirm() { document.getElementById('clearPlaylistConfirmModal').classList.add('hidden'); document.getElementById('clearPlaylistConfirmModal').classList.remove('flex'); }
+    function confirmClearPlaylistAction() { playlistQueue = []; if (!isPlaying) { timerCleared = true; currentTrack.elapsed = 0; } renderPlaylistSlots(); updateTimersUI(); closeClearPlaylistConfirm(); showToast('Fila limpa.'); }
+
+    function handleJingleAudioUpload(e) {}
+    const CART_SLOT_IDX = [0, 1, 2, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16];
+    const PAD_COLORS = ['#39ff14', '#ffd84d', '#ff8a3d', '#6dcff6', '#ff6fb5', '#b79cff'];
+    function handleVignetteFolderImport(e) {
+      const files = Array.from(e.target.files || []).filter(isAudioFile).sort((a, b) => a.name.localeCompare(b.name, 'pt-BR', { numeric: true }));
+      e.target.value = '';
+      if (!files.length) { showToast('Nenhum arquivo de áudio encontrado.'); return; }
+      const pads = cartBanks[currentCartBank].pads;
+      let put = 0;
+      files.forEach(f => {
+        const url = URL.createObjectURL(f);
+        const name = f.name.replace(/\.[^/.]+$/, '');
+        importedVignettes.push({ name, url });
+        const slot = CART_SLOT_IDX.find(i => !pads[i]);
+        if (slot !== undefined) { pads[slot] = { label: name.slice(0, 12).toUpperCase(), bg: PAD_COLORS[put % PAD_COLORS.length], textColor: '#000', url }; put++; }
+      });
+      const list = document.getElementById('importedVignettesList');
+      if (list) list.innerHTML = importedVignettes.map(v => `<div class="truncate">🎵 ${escapeHtml(v.name)}</div>`).join('');
+      renderCartwallGrid();
+      showToast(put < files.length ? `${put} vinheta(s) nos pads (${files.length - put} não couberam).` : `${put} vinheta(s) importada(s) nos pads.`);
+    }
+
+    /* ---------- Hora Certa / Temperatura ---------- */
+    let timeAnnounceFiles = [], tempAnnounceFiles = [], currentTemperature = 26;
+    function playOneShot(url, vol) {
+      try { ensureAudioContext(); } catch (e) {}
+      const el = new Audio(url);
+      el.volume = 1;
+      if (audioCtx && audioCtx.state === 'running' && masterGainNode) {
+        try { const src = audioCtx.createMediaElementSource(el), g = audioCtx.createGain(); el._src = src; el._g = g; g.gain.value = Math.max(0, Math.min(1, masterVolume * (vol == null ? 1 : vol))); src.connect(g); g.connect(masterGainNode); }
+        catch (err) { el.volume = Math.max(0, Math.min(1, masterVolume)); }
+      } else el.volume = Math.max(0, Math.min(1, masterVolume * (vol == null ? 1 : vol)));
+      el.play().catch(() => showToast('⚠ Não foi possível tocar o áudio (clique na tela e tente de novo).'));
+      return el;
+    }
+    const pendingAnnounce = {};
+    function setAnnounceFiles(kind, arr, label) {
+      if (kind === 'time') timeAnnounceFiles = arr; else tempAnnounceFiles = arr;
+      const b = document.getElementById(kind === 'time' ? 'timeFolderBadge' : 'tempFolderBadge');
+      if (b) b.textContent = `${label ? label + ': ' : ''}${arr.length} arquivo(s)`;
+    }
+    function loadAnnounceFolder(e, kind) {
+      const files = Array.from(e.target.files || []).filter(isAudioFile);
+      e.target.value = '';
+      if (!files.length) { showToast('Nenhum arquivo de áudio na pasta.'); return; }

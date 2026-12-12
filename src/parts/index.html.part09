@@ -1,0 +1,143 @@
+      const arr = files.map(f => ({ name: f.name, path: f.webkitRelativePath || f.name, url: URL.createObjectURL(f) }));
+      setAnnounceFiles(kind, arr, (files[0].webkitRelativePath || '').split('/')[0]);
+      showToast(`📁 ${arr.length} arquivo(s) de ${kind === 'time' ? 'Hora Certa' : 'Temperatura'} carregados.`);
+    }
+    async function listAudioDeep(h, base, out, depth) {
+      for await (const [n, x] of h.entries()) {
+        if (x.kind === 'file' && AUDIO_RE.test(n)) { try { out.push({ name: n, path: base + n, url: URL.createObjectURL(await x.getFile()) }); } catch (e) {} }
+        else if (x.kind === 'directory' && depth < 3 && n[0] !== '.') await listAudioDeep(x, base + n + '/', out, depth + 1);
+      }
+    }
+    async function loadAnnounceFromHandle(kind, h, silent) {
+      const out = []; await listAudioDeep(h, '', out, 0);
+      if (!out.length) { if (!silent) showToast(`Nenhum arquivo de áudio em "${h.name}".`); return false; }
+      setAnnounceFiles(kind, out, h.name);
+      if (!silent) showToast(`📁 ${out.length} arquivo(s) de ${kind === 'time' ? 'Hora Certa' : 'Temperatura'} lidos de "${h.name}".`);
+      return true;
+    }
+    async function pickAnnounceFolder(kind) {
+      const inputId = kind === 'time' ? 'timeAnnounceFolderInput' : 'tempAnnounceFolderInput';
+      if (!window.showDirectoryPicker) { document.getElementById(inputId).click(); return; }
+      const pend = pendingAnnounce[kind];
+      if (pend) {                                    /* pasta lembrada: só reativar a permissão */
+        try { if ((await pend.requestPermission({ mode: 'read' })) === 'granted' && await loadAnnounceFromHandle(kind, pend)) { delete pendingAnnounce[kind]; return; } } catch (e) {}
+        delete pendingAnnounce[kind];
+      }
+      try {
+        const h = await window.showDirectoryPicker({ id: 'studioon-' + kind, mode: 'read' });
+        if (await loadAnnounceFromHandle(kind, h)) await censorDbSet(kind + 'Folder', h);
+      } catch (e) { if (!e || e.name !== 'AbortError') document.getElementById(inputId).click(); }
+    }
+    async function restoreAnnounceFolders() {
+      for (const kind of ['time', 'temp']) {
+        const h = await censorDbGet(kind + 'Folder'); if (!h) continue;
+        let ok = false; try { ok = (await h.queryPermission({ mode: 'read' })) === 'granted'; } catch (e) {}
+        if (ok) { try { await loadAnnounceFromHandle(kind, h, true); } catch (e) {} }
+        else {
+          pendingAnnounce[kind] = h;
+          const b = document.getElementById(kind === 'time' ? 'timeFolderBadge' : 'tempFolderBadge');
+          if (b) b.textContent = `🔒 ${h.name} — clique em 📂 para reativar`;
+        }
+      }
+    }
+    function handleTimeFolderImport(e) { loadAnnounceFolder(e, 'time'); }
+    function handleTempFolderImport(e) { loadAnnounceFolder(e, 'temp'); }
+    /* clipes da hora: arquivo exato (HH+MM) ou arquivo da hora + arquivo dos minutos; [] = ler em voz alta */
+    function timeClips(d) {
+      const hh = d.getHours(), mm = d.getMinutes(), p2 = n => String(n).padStart(2, '0');
+      const tok = f => (f.name.replace(/\.[^/.]+$/, '').match(/\d+/g) || []);
+      const isMin = f => /min/i.test(f.path || f.name);
+      const exact = timeAnnounceFiles.find(f => { const n = tok(f); return !isMin(f) && n.length && (n.join('') === p2(hh) + p2(mm) || (n.length >= 2 && +n[0] === hh && +n[1] === mm)); });
+      if (exact) return [exact];
+      const hourFile = timeAnnounceFiles.find(f => { const n = tok(f); return !isMin(f) && n.length === 1 && +n[0] === hh; })
+        || (mm === 0 ? timeAnnounceFiles.find(f => { const n = tok(f); return !isMin(f) && n.length >= 2 && +n[0] === hh && +n[1] === 0; }) : null);
+      if (!hourFile) return [];
+      if (mm === 0) return [hourFile];
+      const minFile = timeAnnounceFiles.find(f => { const n = tok(f); return isMin(f) && n.length && +n[n.length - 1] === mm; });
+      return minFile ? [hourFile, minFile] : [];
+    }
+    function playClipsSeq(clips, onEnd) {
+      let k = 0;
+      const next = () => { if (k >= clips.length) { if (onEnd) onEnd(); return; } const el = playOneShot(clips[k++].url, 1); el.addEventListener('ended', next); el.addEventListener('error', next); };
+      next();
+    }
+    function updateTemperatureValue(v) {
+      const n = parseInt(v, 10); if (!isFinite(n)) return;
+      currentTemperature = n;
+      const b = document.getElementById('currentTempBadge'); if (b) b.textContent = `${n}°C • Pastas`;
+    }
+    function pickTempFile() {
+      const t = currentTemperature;
+      return tempAnnounceFiles.find(x => { const m = x.name.match(/-?\d+/); return m && +m[0] === t; }) || tempAnnounceFiles[Math.floor(Math.random() * tempAnnounceFiles.length)];
+    }
+    /* texto falado da hora: "São 14 horas e 30 minutos" */
+    function timeSpeechText(d) {
+      const h = d.getHours(), m = d.getMinutes();
+      const hp = h === 0 ? 'meia-noite' : h === 12 ? 'meio-dia' : h === 1 ? '1 hora' : `${h} horas`;
+      const verbo = (h === 1) ? 'É' : (h === 0 || h === 12) ? 'É' : 'São';
+      if (m === 0) return `${verbo} ${hp}${h === 0 || h === 12 ? '' : ' em ponto'}.`;
+      return `${verbo} ${hp} e ${m} ${m === 1 ? 'minuto' : 'minutos'}.`;
+    }
+    function speakText(text, onEnd, noDuck) {
+      if (!('speechSynthesis' in window)) { showToast('⚠ Este navegador não tem leitura de voz.'); if (onEnd) onEnd(); return false; }
+      try {
+        speechSynthesis.cancel();
+        const u = new SpeechSynthesisUtterance(text);
+        u.lang = 'pt-BR';
+        const v = speechSynthesis.getVoices().find(x => /^pt[-_]BR/i.test(x.lang)) || speechSynthesis.getVoices().find(x => /^pt/i.test(x.lang));
+        if (v) u.voice = v;
+        u.volume = Math.max(0.2, Math.min(1, masterVolume + 0.15));
+        u.onend = u.onerror = () => { if (!noDuck) duckEvTarget = 1; if (onEnd) onEnd(); };
+        if (!noDuck) duckEvTarget = 0.25;    /* abaixa a música enquanto fala */
+        speechSynthesis.speak(u);
+        return true;
+      } catch (e) { duckEvTarget = 1; return false; }
+    }
+    if ('speechSynthesis' in window) { try { speechSynthesis.getVoices(); } catch (e) {} }
+    function insertTimeAnnouncement() {
+      let i = 0; while (playlistQueue[i] && playlistQueue[i].evPrio) i++;   /* depois de outros eventos, antes das músicas */
+      playlistQueue.splice(i, 0, { id: 'q-hora-' + Math.random(), scheduledTime: '', artist: 'Hora Certa', title: 'Locução de Hora', duration: 8,
+        category: 'Hora Certa', auto: true, isJingle: true, audioUrl: null, synthRoot: 220, timeAnnounce: true, evPrio: 'high', evOrder: 0, evVol: 1 });
+      selectedSlotIndex = i; renderPlaylistSlots();
+      showToast(`🕒 Hora Certa inserida na playlist (posição ${i + 1}) — toca após a música atual.`);
+    }
+    function announceTimeNow() {
+      const d = new Date(), clips = timeClips(d);
+      if (clips.length) { playClipsSeq(clips); showToast(`🕒 Hora Certa: ${clips.map(c => c.name).join(' + ')}`); return; }
+      const txt = timeSpeechText(d);
+      if (speakText(txt)) showToast(`🕒 ${txt}`);
+    }
+    function announceTemperatureNow() {
+      if (!tempAnnounceFiles.length) { showToast('Indique a pasta da Temperatura em 🕒 Hora / Temp.'); openTimeTempModal(); return; }
+      const f = pickTempFile();
+      playOneShot(f.url, 1); showToast(`🌡️ Temperatura: ${f.name}`);
+    }
+    function updateMasterVolume(v) { masterVolume = v / 100; applyVolume(); document.getElementById('masterVolumeLabel').textContent = `${v}%`; }
+    function insertCommercialBreak() {
+      playlistQueue.push({ id: 'comm-' + Math.random(), artist: 'Comercial', title: 'Intervalo Comercial', duration: 30, category: 'Comercial', auto: true, isJingle: true, audioUrl: null });
+      renderPlaylistSlots();
+      showToast('Intervalo comercial inserido.');
+    }
+    function selectPrevSlot() { if (selectedSlotIndex > 0) selectedSlotIndex--; renderPlaylistSlots(); }
+    function selectNextSlot() { if (selectedSlotIndex < playlistQueue.length - 1) selectedSlotIndex++; renderPlaylistSlots(); }
+    function selectTopSlot() { selectedSlotIndex = 0; renderPlaylistSlots(); }
+    function selectBottomSlot() { selectedSlotIndex = Math.max(0, playlistQueue.length - 1); renderPlaylistSlots(); }
+    function swapSelectedWithNext() {}
+    function setAutoPilot(en) { autoPilot = en; showToast(`Modo: ${en ? 'Piloto Automático' : 'Ao Vivo'}`); }
+
+    function escapeHtml(v) {
+      return String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    }
+
+    let toastTimeout = null;
+    function showToast(msg) {
+      const el = document.getElementById('toastBanner');
+      if (!el) return;
+      el.textContent = msg;
+      el.style.opacity = '1';
+      if (toastTimeout) clearTimeout(toastTimeout);
+      toastTimeout = setTimeout(() => { el.style.opacity = '0'; }, 2400);
+    }
+  </script>
+</body>
+</html>
